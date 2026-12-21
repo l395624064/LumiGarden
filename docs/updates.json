@@ -1,0 +1,24 @@
+{
+  "signed": {
+    "format": "lumigarden-update-v1",
+    "version": "2.0.0-beta.61",
+    "repo": "l395624064/LumiGarden",
+    "platform": "win32-x64",
+    "host": "f391efe2e842100804805892c9b243506cabd86e29e0a104350661561f273f64",
+    "notes": [
+      "设置中新增主程序热更新和更新记录，支持启动检查及空闲下载。",
+      "按组件核验签名，重启后切换版本，启动失败时自动回退。"
+    ],
+    "core": {
+      "size": 1134580,
+      "sha256": "25f3cc121e3f31da36da872bc38eb242b9fccce8b0bf6a7e96a7c49683f042d7",
+      "tree": "b75d4bea4d8d010b8c0d8b8acaf374ebd26908bdafe45530128031336c393510"
+    },
+    "art": {
+      "size": 1959056,
+      "sha256": "b3d57c132eb1486f05958e32f5651efa09dfacbe83eea27be2c2056da7a658a2",
+      "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
+    }
+  },
+  "signature": "tkJJtlaKgDeG+IL1xyxObF6+EcBGJ1YNN+XYnbsdSkur4j9RbRGygiXTbw9Pf4OS1zbS2zyVkvoMLm5069A/Bw=="
+}

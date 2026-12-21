@@ -4,21 +4,21 @@
     "repo": "l395624064/LumiGarden",
     "releases": [
       {
-        "tag_name": "v2.0.0-beta.60",
+        "tag_name": "v2.0.0-beta.61",
         "prerelease": true,
-        "published_at": "2026-12-21T14:42:56.353Z",
-        "body": "免费商城支持独立更新卡片、按需加载封面、核验资源版本和按需安装。",
+        "published_at": "2026-12-21T15:24:31.096Z",
+        "body": "主程序支持签名热更新。仅下载有变化的组件，独立保留本地资料与扩展。",
         "assets": [
           {
-            "name": "LumiGarden-2.0.0-beta.60-setup-x64.exe",
-            "size": 5530112,
-            "digest": "sha256:e6a29e29322ba703c6243207f595a21a68b3a3938bc531bd0c9a9cccd096839b",
+            "name": "LumiGarden-2.0.0-beta.61-setup-x64.exe",
+            "size": 5537792,
+            "digest": "sha256:d616395bc8a6fe2d1d7cee7be0192589552f174bfdabb75e5a01028b45271658",
             "state": "uploaded",
-            "browser_download_url": "https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.60/LumiGarden-2.0.0-beta.60-setup-x64.exe"
+            "browser_download_url": "https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.61/LumiGarden-2.0.0-beta.61-setup-x64.exe"
           }
         ]
       }
     ]
   },
-  "signature": "PvHqB1B4TekuczTy2jsB7IYIcjwm0JDgzsCkH9kZlj1icsn7wjy9ML23HIyFUOgolxKhZNgPjra2qx1H+q38Cg=="
+  "signature": "yZekQfk9fsE6U0fVy6anX8Un32I1Hq38f5JevmbbTMbxEAgPAqbLyZoXUjXk1JYKlPGYoGtQ0NS/r2Myld2YAw=="
 }
