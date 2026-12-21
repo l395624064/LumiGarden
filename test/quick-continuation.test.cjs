@@ -77,6 +77,17 @@ test('a late page cannot start videos after a filter, tab or scroll change',asyn
     assert.deepEqual(calls,[['A',3,4]]);
   }
 });
+test('a batch without usable sources does not trap the next click',async()=>{
+  const {api,click,messages,calls}=session();
+  const run=api.quickOpen;
+  api.quickOpen=async()=>({opened:0,already:0,lookups:2});
+  await click();
+  assert.match(messages.at(-1),/下一批/);
+  api.quickOpen=run;
+  await click();
+  assert.deepEqual(calls,[['A',5,6]]);
+  assert.equal(messages.at(-1),'已追加 2 部');
+});
 test('a double click cannot overlap, declining or cancelling does not consume the next group',async()=>{
   const {api,p,click,calls}=session();
   await click();

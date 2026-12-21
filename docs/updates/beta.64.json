@@ -1,21 +1,21 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64",
+    "version": "2.0.0-beta.64.001",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "beta.64 启用框架号和累计补丁号。下载器默认勾选当前框架的最新补丁。",
-      "请使用 beta.64 下载器或完整 ZIP 安装到新目录，再在设置中检查本框架补丁。"
+      "光影剧场连续一键弹出时显示本次追加数量。",
+      "当一整批都没有可播放片源时，再点可继续下一批，不会反复停在同一组卡片。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 0,
-    "display": "beta.64",
+    "patch": 1,
+    "display": "beta.64.001",
     "core": {
-      "size": 1135971,
-      "sha256": "985c761d35491e34b2c8ec066a3b7703c871f1702c87d226b477fcb8d6044f14",
-      "tree": "05fc31add9a32ffcf0fe40fb0f8636d540754863be29a6330512572d7baf2bb5"
+      "size": 1136019,
+      "sha256": "29ea37775679b2d60739efdcf997d5c765516de9285f83f4ad8442f04866272d",
+      "tree": "f327b4f648d04c02a981cd313a9637a1f4900d025e820205d7ad4505319badb4"
     },
     "art": {
       "size": 1959056,
@@ -23,5 +23,5 @@
       "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
     }
   },
-  "signature": "kLxMAtbCQ8X/OdFkzvuCEwKRV9lvlPS9GFVBYun7uWyuG6pVf28zHVxEm3PXIlE5cGfChOjpXF8BirHATKRTAQ=="
+  "signature": "o240jlHK+gveuq9cZ+bQVxGxbYG+n71e0xaNmlz6yorQl8+J2+HDkIqZk6vpEW3S3u9vB5mGU//EaHG3dHa4Cg=="
 }

@@ -80,11 +80,11 @@ async function quickOpenPage(id){
       const {opened,already,declined,lookups}=result;
       if(opened||(!continuing&&already))theater.openQuick();
       // A declined warning must leave the unconfirmed portion available on retry.
-      if(!declined&&(continuing||opened||already)){
+      if(!declined){
         for(const key of itemIds)cursor.passed.add(key);
         page.quickCursor=cursor;
       }
-      if(opened)return toast('已弹出 '+opened+' 部'+(declined?' · 已停止继续弹出':''));
+      if(opened)return toast((continuing?'已追加 ':'已弹出 ')+opened+' 部'+(declined?' · 已停止继续弹出':''));
       if(declined)return;
       if(already&&!lookups){
         if(!continuing){
@@ -94,7 +94,8 @@ async function quickOpenPage(id){
         }
         continue;
       }
-      return toast(lookups?'未匹配到可直接播放的片源':'当前范围暂无可直接播放的片源');
+      const more=page.visible.some(key=>!cursor.passed.has(key))||!page.more.hidden;
+      return toast((lookups?'未匹配到可直接播放的片源':'当前范围暂无可直接播放的片源')+(more?'，再点可继续下一批':''));
     }
   }catch(e){if(current())toast(e);}
   finally{openingPage=null;syncQuickOpen();}
