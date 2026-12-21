@@ -5,10 +5,10 @@
 <p align="center">看演唱会，几个机位一起开。<br>追一部剧，给自己挑个海上列车的靠窗位。</p>
 
 <p align="center">
-  <a href="https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.61/LumiGarden-2.0.0-beta.61-win-x64.zip"><img src="docs/images/get-zip.svg" width="246" alt="下载完整 ZIP，解压即用，346.18 MiB"></a>
-  <a href="https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.61/LumiGarden-2.0.0-beta.61-setup-x64.exe"><img src="docs/images/get-setup.svg" width="246" alt="自动选源下载器，联网安装，5.28 MiB"></a>
+  <a href="https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.62/LumiGarden-2.0.0-beta.62-win-x64.zip"><img src="docs/images/get-zip.svg" width="246" alt="下载完整 ZIP，解压即用，346.19 MiB"></a>
+  <a href="https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.62/LumiGarden-2.0.0-beta.62-setup-x64.exe"><img src="docs/images/get-setup.svg" width="246" alt="自动选源下载器，联网安装，5.28 MiB"></a>
 </p>
-<p align="center">Windows x64　·　v2.0.0-beta.61　·　<a href="https://github.com/l395624064/LumiGarden/releases/tag/v2.0.0-beta.61">发行说明与校验</a></p>
+<p align="center">Windows x64　·　v2.0.0-beta.62　·　<a href="https://github.com/l395624064/LumiGarden/releases/tag/v2.0.0-beta.62">发行说明与校验</a></p>
 <p align="center"><a href="#features">功能长图</a>　·　<a href="#gallery">场景与实机截图</a>　·　<a href="#future">未来计划</a></p>
 
 <p align="center">完整 ZIP 含 35 个可选扩展。下载器安装后可按需获取扩展，卡片与封面独立更新。<br>在「设置 → 版本更新」按组件热更新主程序（从 beta.61 起），在「扩展中心 → 免费商城」点刷新图标同步 <a href="https://github.com/l395624064/LumiGarden-Store">商城目录</a>。</p>
