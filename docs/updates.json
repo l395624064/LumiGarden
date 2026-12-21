@@ -1,18 +1,18 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.62",
+    "version": "2.0.0-beta.63",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "f391efe2e842100804805892c9b243506cabd86e29e0a104350661561f273f64",
     "notes": [
-      "检查更新时列出需要下载的组件和可继续使用的组件。",
-      "商城提示如何用新版本替换已安装的扩展，避免选错保留原版。"
+      "光影剧场的一键弹出支持原地连续点击，按当前列表顺序继续打开后面的影片。",
+      "视窗出现新卡片或切换筛选、排序后，从当前可见影片开始。保留已有小窗并跳过重复影片。"
     ],
     "core": {
-      "size": 1134855,
-      "sha256": "fb934cd8604fb6cd911954e8ea5cac2ba9d79cdb427db60a2009c337b7bf5b0d",
-      "tree": "2d4fd7888f540282949cfc358e2c88b39ef7a0ab6b817ed160c6403534fce3a6"
+      "size": 1135772,
+      "sha256": "6e55eb34400026f50cede4a4f090263952baaf9250bb94ac34a2539705a3775d",
+      "tree": "ff2529a9205e9cb4e5726d863fed419901147c166fbdb1b8622d6168d6080453"
     },
     "art": {
       "size": 1959056,
@@ -20,5 +20,5 @@
       "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
     }
   },
-  "signature": "ecLHlmnjOo9hUCKRzdTCokLzn45BTzhyWZjR6cBdlY1tDzZJkSkKH8DwOkEFCjfUL8PoVG4s877GuM5Cm/LMBA=="
+  "signature": "/dKkk8EFc5w2SJKPZnN6inTZSxig+bJEVjcfvTiepx+XTXecbIK2BX0SA9pf19Je7DcHV2j6e86sXyNuaDP6Dg=="
 }
