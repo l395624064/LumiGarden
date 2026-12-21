@@ -73,6 +73,19 @@
 
 <p align="center"><strong>一起看见，一起成长。</strong><br><em>Watch Together. Grow Together.</em></p>
 
+<a name="friends"></a>
+## 交流与支持
+
+<table>
+<tr>
+<td align="center" width="172"><strong>微信交流群</strong><br><a href="https://raw.githubusercontent.com/l395624064/LanWork/main/assets/wechat-group.png"><img src="https://raw.githubusercontent.com/l395624064/LanWork/main/assets/wechat-group.png" width="128" alt="微信交流群二维码"></a><br><sub><a href="https://github.com/l395624064/LanWork#friends">查看群码有效期 ↗</a></sub></td>
+<td align="center" width="172"><strong>微信赞赏</strong><br><a href="https://raw.githubusercontent.com/l395624064/LanWork/df1e22e5a604eea96c270fc60936f7b751dc6a40/assets/wechat-appreciation-7633e9cd56ab.jpg"><img src="https://raw.githubusercontent.com/l395624064/LanWork/df1e22e5a604eea96c270fc60936f7b751dc6a40/assets/wechat-appreciation-7633e9cd56ab.jpg" width="128" alt="微信赞赏码"></a><br><sub>收款方 · 旺了个财</sub></td>
+<td width="350"><sub>友链</sub><br><a href="https://github.com/l395624064/LanWork"><strong>LanWork · AI 协作工作台 ↗</strong></a><br><br>和队友把各自的 AI 拉进一个群，分派任务，一起验收成果。</td>
+</tr>
+</table>
+
+<sub>点击二维码可放大。赞赏自愿，用于项目维护，不影响功能使用。付款前请核对收款方，名称不符请勿付款。</sub>
+
 <hr>
 <p align="center"><a href="docs/BUILD.md">源码构建</a>　·　<a href="LICENSE">非商业许可</a>　·　<a href="docs/THIRD-PARTY.md">第三方声明</a></p>
 <p><em>自行构建的版本使用空网站库和本地扩展。品牌标志与演示图片仅供本项目展示，运行包的组件许可见 THIRD-PARTY-NOTICES.txt。</em></p>
