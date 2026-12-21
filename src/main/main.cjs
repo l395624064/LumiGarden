@@ -59,7 +59,8 @@ const store=siteStore(dataDir,ids);
 let ui=path.join(__dirname, '../renderer/index.html');
 const base=global.lumiHost?.base||path.resolve(__dirname,'../..');
 const pkg=require(path.join(base,'package.json'));
-const currentVersion=require('../../package.json').version;
+const {version:frameworkVersion,lumiPatch=0}=require('../../package.json');
+const currentVersion=frameworkVersion+(lumiPatch?'.'+String(lumiPatch).padStart(3,'0'):'');
 let win,browser,logins,player,images,exporting,selectedFile,floats,companion,tags,tagSession,webPlayer,webScreens,shuttingDown=false;
 // Personal declarations never enter settings, site packages or search history.
 const declarations=new Set();
