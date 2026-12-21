@@ -1,0 +1,104 @@
+/* Mounted screens sit between the turntable surface and the transparent meter. */
+#theater[data-mode=music] #stage{container:karaoke / size}
+#musicDesk{
+  --ktv-mint:#80f0ce;--ktv-ink:#101621;--ktv-faint:#aab2c8;
+  display:grid;position:absolute;inset:0;z-index:1;pointer-events:auto;
+  grid-template-columns:minmax(0,1.24fr) minmax(372px,1fr);
+  align-items:stretch;gap:clamp(12px,2vw,34px);
+  padding:clamp(10px,3cqh,38px) clamp(14px,3vw,70px);
+  color:#f1f3ff;background:radial-gradient(ellipse at 17% -25%,#473e7e62,transparent 64%),
+    radial-gradient(ellipse at 90% 110%,#11776d38,transparent 58%),#0b101dcd;
+  font-variant-numeric:tabular-nums;user-select:none
+}
+#musicDesk i{display:inline-flex;align-items:center}
+#musicDesk button{display:inline-flex;align-items:center;justify-content:center;gap:5px;background:transparent;
+  border:0;min-width:0;border-radius:10px;padding:7px 10px;color:#c6cddd;font-weight:500;white-space:nowrap;
+  transition:color .2s,background-color .2s,box-shadow .2s}
+#musicDesk button:not(:disabled):hover{background:#aabfe01c;color:white}
+#musicDesk button:focus-visible{outline:2px solid var(--ktv-mint);outline-offset:1px}
+#musicDesk button:disabled{cursor:default;opacity:.37}
+#musicDesk button[aria-pressed=true]{color:var(--ktv-mint);background:#2a6f614d;box-shadow:inset 0 0 0 1px #7df3d660}
+.ktv-library{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;gap:clamp(6px,2cqh,26px)}
+.ktv-heading,.ktv-heading h2,.ktv-current,.ktv-buttons,.ktv-presets,.ktv-pager,.ktv-search{display:flex;align-items:center}
+.ktv-heading{gap:14px;padding:0 4px}
+.ktv-heading h2{font-size:clamp(18px,1.65vw,26px);gap:8px;letter-spacing:.04em;margin:0}
+.ktv-heading svg{color:var(--ktv-mint)}
+#musicCount{font-size:12px;color:#b3bad4}
+.ktv-search{gap:7px;padding:7px 12px;border-radius:20px;border:1px solid #bbbde035;background:#0b10237d;width:43%;max-width:245px;margin-left:auto}
+.ktv-search:focus-within{border-color:#84f6d780}
+.ktv-search svg{color:#a8b1c8}
+#musicDesk .ktv-search input{min-width:0;flex:1;border:0;background:none;padding:0;outline:0;box-shadow:none;color:#f5f6ff;font-size:13px}
+#musicDiscs{display:grid;gap:clamp(6px,1.25vw,22px);align-items:stretch;min-height:0;
+  grid-template:repeat(var(--rows),minmax(0,1fr)) / repeat(var(--cols),minmax(0,1fr))}
+#musicDiscs .ktv-empty{grid-column:1/-1;align-self:center;color:var(--ktv-faint);text-align:center}
+#musicDesk .ktv-song{container-type:size;position:relative;flex-direction:column;gap:9px;padding:6px;
+  min-height:0;background:linear-gradient(145deg,#d4d2ff09,transparent 92%);box-shadow:inset 0 0 0 1px #bbd0fc13;border-radius:16px}
+#musicDesk .ktv-song[aria-pressed=true]{background:linear-gradient(135deg,#29736052,#3f3b7852);box-shadow:inset 0 0 0 1.5px #7df3d69c}
+.ktv-song strong{display:block;max-width:96%;font-size:clamp(12px,8cqw,15px);font-weight:500;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+.ktv-song .ktv-unit{width:min(87cqw,calc(100cqh - 34px),228px);aspect-ratio:1;position:relative;flex:none}
+.ktv-unit::before{content:"";position:absolute;inset:0;border-radius:50%;
+  background:repeating-radial-gradient(circle,#0204104a 0px,#a5b7ca20 1px,#02041030 2px,#15172142 3px),
+    conic-gradient(from -24deg,#121724,#5c667a 11%,#121520 22%,#090b10 37%,#2b3240 48%,#798195 60%,#171d29 74%,#070a10 87%,#121724);
+  box-shadow:0 7px 13px #01030a9c,inset 0 0 0 1px #9fb1cb8f,inset 0 0 0 4px #141824}
+.ktv-vinyl{position:absolute;inset:13%;border-radius:50%;background:linear-gradient(123deg,#916997,#394f76 55%,#37a193);
+  box-shadow:0 0 0 2px #0b101c,0 0 0 3px #cadff34f;overflow:hidden;animation:ktv-turn 26s linear infinite}
+.ktv-vinyl canvas{display:block;width:100%;height:100%;object-fit:cover}
+.ktv-unit::after{content:"";position:absolute;inset:46%;border-radius:50%;background:#0c1721;
+  box-shadow:0 0 0 1px #f2dfc7ab,0 0 0 5px #05132161}
+.ktv-arm{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(1px 2px 2px #050711);
+  transform-origin:91% 13%;transform:rotate(-16deg);transition:transform .52s cubic-bezier(.2,.75,.28,1)}
+.ktv-song[aria-pressed=true] .ktv-arm{transform:rotate(8deg);color:var(--ktv-mint)}
+.ktv-song[aria-pressed=true] .ktv-vinyl{animation-duration:16s}
+.ktv-song:not([aria-pressed=true]):hover .ktv-arm{transform:rotate(-6deg)}
+.ktv-vinyl:empty::before{content:"♫";position:absolute;inset:25% 0;font-size:20cqw;color:#eee9ffba}
+@keyframes ktv-turn{to{transform:rotate(1turn)}}
+#musicDesk .ktv-pager{justify-content:center;gap:14px}
+#musicDesk .ktv-pager button{border-radius:20px;box-shadow:inset 0 0 0 1px #aec2ff2b;font-size:12px;padding:7px 13px}
+#musicPage{min-width:56px;text-align:center;color:#dae0f2;font-size:13px}
+.ktv-deck{display:flex;flex-direction:column;min-width:0;align-self:center;max-height:100%;
+  gap:clamp(9px,2.2cqh,24px);border:1px solid #bbdeff26;border-radius:22px;padding:clamp(11px,1.5vw,26px);
+  background:linear-gradient(145deg,#232936ed,#101824f2);box-shadow:0 22px 80px #03041250;container-type:inline-size}
+.ktv-current{gap:10px;min-width:0}
+.ktv-current strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(14px,3.6cqw,18px)}
+.ktv-light{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;border-radius:7px;padding:4px 8px;
+  background:#61f9c515;color:var(--ktv-mint);font-size:12px}
+.ktv-light::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+#musicFrame{align-self:center;width:100%;aspect-ratio:16/9;min-height:0;background:#050910;border-radius:12px;overflow:hidden}
+#musicMeter{position:absolute;pointer-events:none;z-index:8;filter:drop-shadow(0 1px 2px #000c)}
+#theater[data-mode=music] .music-main{cursor:default;box-shadow:0 6px 25px #03060c8c}
+#theater[data-mode=music] .projector:not(.music-main){pointer-events:none}
+#theater:has(.web-full) #musicMeter{display:none}
+.ktv-buttons{justify-content:space-evenly;gap:4px}
+#musicDesk .ktv-buttons button{font-size:13px;padding:7px clamp(5px,1.6cqw,12px);border-radius:19px}
+.ktv-buttons button>svg{width:20px;height:20px;fill:currentColor}
+#musicDesk #musicPlay{border-radius:50%;background:var(--ktv-mint);width:46px;height:46px;color:#10232b;box-shadow:0 0 26px #6ae9c42b}
+#musicDesk #musicPlay:hover{background:#b4ffe6}
+#musicPlay svg{width:21px;height:21px;stroke-width:3.3}
+#musicPlay[aria-label=播放] svg{fill:currentColor}
+.ktv-fx{display:grid;gap:7px;border-top:1px solid #c0d1fc1a;padding-top:clamp(7px,2cqh,20px)}
+.ktv-presets{display:grid;grid-template-columns:40px repeat(4,minmax(0,1fr));gap:6px}
+.ktv-presets span,#musicSignal{color:var(--ktv-faint);font-size:12px}
+#musicDesk .ktv-presets button{background:#a0b2dd0e;border-radius:8px;font-size:13px;padding:7px 4px}
+#musicDesk #musicFun button[aria-pressed=true]{color:#e0ccff;background:#6952a34d;box-shadow:inset 0 0 0 1px #ba98ff63}
+#musicSignal{line-height:1.4;text-align:center}
+#musicSignal:empty{display:none}
+.ktv-presets#musicFun{grid-template-columns:40px repeat(3,minmax(0,1fr))}
+@container karaoke (max-height:550px){
+  .ktv-deck{gap:8px;padding:12px}
+  .ktv-fx{padding-top:8px;gap:5px}
+  #musicDesk .ktv-presets button{padding:5px 4px}
+  #musicDesk #musicPlay{width:38px;height:38px}
+}
+@container karaoke (max-width:900px){
+  #musicDesk{grid-template-columns:minmax(0,1fr) minmax(323px,1.15fr);gap:12px;padding:12px}
+  #musicCount{display:none}
+  .ktv-heading{gap:6px}
+  .ktv-search{width:50%}
+  .ktv-deck{padding:12px}
+}
+@container karaoke (max-height:390px){
+  #musicDesk{padding-block:6px}
+  .ktv-deck{gap:5px;padding-block:7px}
+  .ktv-current{display:none}
+  #musicDesk .ktv-presets button{padding-block:3px}
+}

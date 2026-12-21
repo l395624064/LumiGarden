@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' mhimg: data: blob:; media-src http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-src 'none'">
+<title>光影箱庭 LumiGarden</title>
+<link rel="icon" href="icon.png" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="site-login.css">
+<link rel="stylesheet" href="sites-responsive.css">
+<link rel="stylesheet" href="waterfall.css">
+<link rel="stylesheet" href="media.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="charts.css">
+<link rel="stylesheet" href="playlists.css">
+<link rel="stylesheet" href="capture-groups.css">
+<link rel="stylesheet" href="theater.css">
+<link rel="stylesheet" href="show-intro.css">
+<link rel="stylesheet" href="show-web.css">
+<link rel="stylesheet" href="warnings.css">
+<link rel="stylesheet" href="wall.css">
+<link rel="stylesheet" href="theater-flight.css">
+<link rel="stylesheet" href="music.css">
+<link rel="stylesheet" href="companion.css">
+<link rel="stylesheet" href="room-controls.css">
+<link rel="stylesheet" href="exchange.css">
+<link rel="stylesheet" href="tunnel.css">
+<link rel="stylesheet" href="local-library.css">
+<link rel="stylesheet" href="extensions.css">
+<link rel="stylesheet" href="store.css">
+<link rel="stylesheet" href="store-arrival.css">
+<link rel="stylesheet" href="skins.css">
+<link rel="stylesheet" href="pets.css">
+<link rel="stylesheet" href="stage-tools.css">
+<link rel="stylesheet" href="navigation.css">
+<script defer src="waterfall.js"></script>
+<script defer src="app.js"></script>
+<script defer src="capture-groups.js"></script>
+<script defer src="stage-tools.js"></script>
+<script defer src="fault-reports.js"></script>
+<script defer src="store-arrival.js"></script>
+<script defer src="store.js"></script>
+<script defer src="sites.js"></script>
+<script defer src="exchange.js"></script>
+<script defer src="media.js"></script>
+<script defer src="player-queue.js"></script>
+<script defer src="settings.js"></script>
+<script defer src="discover.js"></script>
+<script defer src="charts.js"></script>
+<script defer src="playlists.js"></script>
+<script defer src="mix.js"></script>
+<script defer src="layouts.js"></script>
+<script defer src="strip.js"></script>
+<script defer src="wall-rain.js"></script>
+<script defer src="wall.js"></script>
+<script defer src="wall-capture.js"></script>
+<script defer src="show-intro.js"></script>
+<script defer src="show-web.js"></script>
+<script defer src="report.js"></script>
+<script defer src="warnings.js"></script>
+<script defer src="primary.js"></script>
+<script defer src="music-sound.js"></script>
+<script defer src="theater-effects.js"></script>
+<script defer src="music.js"></script>
+<script defer src="theater-sound.js"></script>
+<script defer src="theater-flight.js"></script>
+<script defer src="theater.js"></script>
+<script defer src="weather.js"></script>
+<script defer src="tunnel.js"></script>
+<script defer src="room-controls.js"></script>
+<script defer src="companion.js"></script>
+<script defer src="local-library.js"></script>
+<script defer src="extensions.js"></script>
+<script defer src="skins.js"></script>
+<script defer src="pets.js"></script>
+<script defer src="navigation.js"></script>
+</head>
+<body>
+<header id="bar">
+  <button class="brand" id="officialWebsite" disabled title="LumiGarden 源码公开版">
+    <img src="icon.png" alt="" width="40" height="40">
+    <div>光影箱庭 <span id="brandVersion" lang="en"></span><small lang="en">源码公开版</small></div>
+  </button>
+  <nav id="core" aria-label="核心功能">
+    <button data-view="home" class="active"><i data-icon="search"></i>搜索</button>
+    <button id="showFavorites"><i data-icon="star"></i>个人影片库<span id="favoriteCount" hidden></span></button>
+    <button id="openCompanion" data-view="companion"><i data-icon="companion"></i>沉浸式观影</button>
+    <button data-view="sites"><i data-icon="stack"></i>网站库</button>
+    <button id="openSkins" data-view="skins" aria-controls="skins" title="换肤"><i data-icon="skin"></i>换肤</button>
+    <button id="openStore" data-view="store" title="导入扩展、管理已安装项目和浏览本地扩展"><i data-icon="blocks"></i>扩展中心</button>
+  </nav>
+  <nav id="utilities" aria-label="辅助功能">
+  <button data-view="browser" title="浏览器" aria-label="浏览器"><i data-icon="globe"></i>浏览器</button>
+  <button id="openPlayer" data-view="media" title="播放器" aria-label="播放器"><i data-icon="play"></i>播放器</button>
+  <button id="togglePrivacy" aria-label="隐藏私人内容" aria-pressed="false" title="隐藏私人内容"></button>
+  <button id="openSettings" data-view="settings" title="设置"><i data-icon="settings"></i>设置</button>
+  </nav>
+</header>
+<button type="button" id="navMore" aria-expanded="false" aria-controls="navOverflow"><i data-icon="moreNav"></i>更多</button>
+<div id="navOverflow" hidden role="group" aria-label="更多功能"></div>
+<div id="searchPages" class="module-bar" role="group" aria-label="搜索页签" hidden>
+  <button id="tabGroup" hidden><span id="tabGroupLabel"></span><span id="tabGroupCount"></span></button>
+  <button id="newSearch" title="新搜索（Ctrl + K）"><i data-icon="plus"></i>新搜索</button>
+  <div id="tabs" hidden></div>
+</div>
+<div id="libraryNav" class="module-bar" role="group" aria-label="个人影片库" hidden>
+  <button id="networkStorage" title="从在线搜索结果收藏的影片，收藏记录保存在本机"><i data-icon="globe"></i>网络存储</button>
+  <button id="localStorageButton" title="已导入的本地 HTML 文件"><i data-icon="folder"></i>本地存储</button>
+  <button id="openLibrary" title="打开本地 HTML 或扫描文件夹、磁盘" aria-haspopup="dialog"><i data-icon="folder"></i>打开本地库</button>
+  <button id="lockLocal" hidden><i data-icon="lock"></i>立即锁定</button>
+</div>
+<main>
+ <section id="home" class="view">
+   <div class="center">
+    <p class="tagline">一起看见，一起成长。<span lang="en">Watch Together. Grow Together.</span></p>
+    <div class="search-title"><h1>搜索影片</h1><span id="activeCount"></span>
+      <div id="homeShortcuts">
+      <button id="showBoard"><i data-icon="chart"></i>影视热榜</button>
+      <button id="showMix"><i data-icon="mix"></i>随心看</button>
+      <button id="openPlaylists"><i data-icon="playlist"></i>片单库</button>
+      <button id="manageNavigation" title="管理导航入口" aria-label="管理导航入口"><i data-icon="settings"></i></button>
+      </div>
+    </div>
+    <form id="searchForm">
+     <div class="filters">
+      <label><select id="scope" aria-label="网站范围"></select></label>
+      <label><select id="field" aria-label="匹配字段"><option value="all">综合匹配</option><option value="actor">演员</option><option value="series">系列</option><option value="genre">风格</option><option value="title">片名 / 番号</option></select></label>
+      <input id="genre" placeholder="类型" list="genres" aria-label="影片类型">
+      <datalist id="genres"><option>剧情</option><option>喜剧</option><option>动作</option><option>科幻</option><option>纪录片</option><option>动画</option><option>会员专享</option></datalist>
+      <input id="region" placeholder="地区" list="regions" aria-label="影片地区">
+      <datalist id="regions"><option>中国</option><option>日本</option><option>韩国</option><option>美国</option><option>英国</option><option>法国</option></datalist>
+      <label><select id="priority" aria-label="抓取优先级" title="相关度优先匹配片名，其次是演员、系列和类型"><option value="auto">相关度优先</option><option value="site">按站点顺序</option><option value="recent">最新优先</option><option value="small">小文件优先</option></select></label>
+      <label title="单批扫描上限。同一网站的多个方案共享额度，筛选、去重后可能更少"><select id="limitScope" aria-label="扫描上限范围"><option value="site">每站最多</option><option value="all">全站合计</option></select><input id="max" aria-label="每批扫描数量" type="number" min="1" max="500" value="120" required> 部</label>
+      <label><input id="dedupe" type="checkbox" checked>去重</label>
+     </div>
+     <div class="searchbox"><i data-icon="search"></i><input id="keyword" placeholder="搜索演员、系列、影片风格或片名，或粘贴磁力、迅雷链接" autocomplete="off" maxlength="24576" required autofocus><button class="primary" id="goSearch">搜索 <i data-icon="arrow"></i></button></div>
+    </form>
+    <div id="recent" hidden><div class="row"><h3>最近搜索</h3><button id="forget" title="删除本机保存的搜索记录和结果">清空记录</button></div><div id="history"></div></div>
+    <div class="row sourceTitle"><h3>搜索来源</h3><button id="manageSites">管理网站库 <i data-icon="right"></i></button></div>
+    <div id="sourceList"></div>
+   </div>
+ </section>
+ <section id="charts" class="view" aria-label="影片热榜" hidden></section>
+ <section id="browser" class="view" hidden>
+   <form id="addressBar" class="row">
+    <button type="button" id="backLocalLibrary" hidden><i data-icon="folder"></i>返回本地存储</button>
+    <button type="button" id="back" title="后退"><i data-icon="left"></i></button>
+    <button type="button" id="forward" title="前进"><i data-icon="right"></i></button>
+    <button type="button" id="reload" title="刷新"><i data-icon="refresh"></i></button>
+    <button type="button" id="browserHome" title="返回常用网站"><i data-icon="home"></i></button>
+    <input id="address" placeholder="输入网址、磁力或迅雷链接" autocomplete="off">
+    <button type="submit">前往</button><button id="saveBrowserSite" type="button"><i data-icon="plus"></i>加入网站库</button>
+    <button type="button" class="primary" id="verificationRetry" title="完成原站验证后，使用相同关键词重试此站" hidden>验证后重试</button>
+    <button type="button" id="localMode" class="outline" aria-pressed="false" hidden>启用本地交互</button>
+   </form>
+   <div id="browserArea"><div id="browserHint"></div></div>
+ </section>
+ <section id="sites" class="view" hidden>
+  <div class="content">
+   <div class="row"><h1>个人网站库</h1><select id="sitePresets" aria-label="添加内置网站"><option value="">内置网站…</option></select><button id="importSites" title="合并导入，跳过重复规则">导入配置</button><button id="backupSites" title="勾选要导出的网站和采集方案">批量导出</button><button class="primary" id="addSite"><i data-icon="plus"></i>添加网站</button></div>
+   <p class="hint">每个网站都能使用多套采集方案。按站点顺序搜索时，排在前面的网站优先。</p>
+   <div class="row group-tools">
+    <select id="siteGroupFilter" aria-label="按网站分组筛选"></select>
+    <span id="groupCounts" class="hint"></span>
+    <button id="enableGroup" class="outline" title="让当前筛选的所有网站参与搜索">全选</button>
+    <button id="disableGroup" class="outline" title="取消当前筛选内所有网站的参与搜索勾选">取消全选</button>
+    <input id="moveGroupName" list="siteGroups" maxlength="32" placeholder="新建或选择分组" aria-label="移动至分组">
+    <button id="moveGroup" title="仅移动当前筛选中已勾选的网站，留空可移回未分组">移动已选</button>
+   </div>
+   <datalist id="siteGroups"></datalist>
+   <div id="siteList"></div>
+  </div>
+ </section>
+ <section id="result" class="view" hidden></section>
+ <section id="localLibrary" class="view" hidden></section>
+ <section id="companion" class="view" hidden aria-label="沉浸式观影">
+  <div id="roomPicker" class="content">
+    <div class="row" id="roomHeader"><h1>沉浸式观影</h1><label class="row" style="margin-left:auto">进入时全屏<input id="roomFullscreen" type="checkbox" role="switch" checked></label></div>
+    <p class="hint" id="roomComponents" hidden></p>
+    <div id="roomShelf">
+      <button id="roomPrevPage" class="room-page" aria-controls="themes" aria-label="上一页场景" hidden><i data-icon="left"></i></button>
+      <div id="themes" role="group" aria-label="选择场景"></div>
+      <button id="roomNextPage" class="room-page" aria-controls="themes" aria-label="下一页场景" hidden><i data-icon="right"></i></button>
+    </div>
+    <div id="roomSources" role="group" aria-label="片单来源">
+      <div class="room-source">
+        <button id="roomTheater" aria-pressed="false"><i data-icon="pip"></i><strong>光影剧场</strong><small></small></button>
+      </div>
+      <div class="room-source">
+        <button id="roomFromSearch" aria-pressed="false"><i data-icon="search"></i><strong>搜索页</strong><small></small></button>
+        <button id="roomSwitch" aria-label="切换搜索页" aria-expanded="false" aria-controls="roomPages" title="切换搜索页"><i data-icon="up"></i></button>
+        <div id="roomPages" role="group" aria-label="已打开的搜索页" hidden></div>
+      </div>
+      <div class="room-source">
+        <button id="roomLibrary" aria-pressed="false"><i data-icon="star"></i><strong>个人影片库</strong><small></small></button>
+      </div>
+    </div>
+    <div class="room-plan">
+      <label>播放方式<select id="roomMode"><option value="sequence">顺序接映</option><option value="loop">固定循环</option><option value="timed">定时换场</option></select></label>
+      <label><input id="roomTimer" type="checkbox" role="switch">定时换组</label>
+      <label>每<input id="roomMinutes" type="number" min="1" max="180" step="1" value="5" required disabled aria-label="换组间隔（分钟）">分钟</label>
+      <p id="roomModeNote"></p>
+    </div>
+    <div class="row"><p id="roomHint" role="status"></p><button id="roomSearch">去搜索</button><button class="primary" id="roomStart" disabled>进入场景</button></div>
+  </div>
+  <div id="roomStage" hidden></div>
+  <div id="roomHud" hidden>
+    <div id="roomBadge" role="status"></div>
+    <div id="roomActions" role="group" aria-label="场景互动" hidden></div>
+    <div id="roomHover" hidden></div>
+    <button id="roomRemote" type="button" aria-controls="roomPanel" aria-expanded="false" aria-label="展开观影遥控器" title="展开观影遥控器">
+      <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <g transform="rotate(26 18 18)">
+          <path d="M12 5Q18 .5 24 5M15 7.5Q18 5.3 21 7.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          <rect x="11" y="10" width="14" height="23" rx="4" fill="currentColor"/>
+          <circle cx="18" cy="17" r="4.1" stroke="var(--key)" stroke-width="1.5"/>
+          <circle cx="18" cy="17" r="1.65" fill="var(--key)"/>
+          <path d="M15 25H16M20 25H21M15 28.5H16M20 28.5H21" stroke="var(--key)" stroke-width="2.2" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </button>
+    <div id="roomPanel" role="group" aria-label="场景控制" hidden>
+      <select id="roomTheme" aria-label="切换主题"></select>
+      <button id="roomInteract" aria-controls="roomActions" aria-expanded="false" hidden>场景互动</button>
+      <button id="roomWalk"><i data-icon="lock"></i>开启走动</button>
+      <button id="roomReset">回到原位</button>
+      <button id="roomPause">暂停播放</button>
+      <button id="roomSound">切换声音</button>
+      <label id="roomMix" title="只调节环境音与车站广播，调至 0 可静音">环境音<output id="roomLevel" for="roomVolume">40%</output>
+        <input type="range" id="roomVolume" min="0" max="100" step="1" value="40" aria-label="环境音和广播音量">
+      </label>
+      <button id="roomWeb" title="放大当前站点播放器，手动播放、重试或切换原站" aria-pressed="false" hidden>操作网页</button>
+      <span id="roomCountdown" hidden></span>
+      <button id="roomNext">下一组</button>
+      <button id="roomExit" title="停止播放并返回选景（Esc）">返回选景</button>
+    </div>
+    <span id="walkHint" hidden>WASD 走动 · 按住鼠标拖动转头 · Shift 快走</span>
+  </div>
+ </section>
+ <section id="store" class="view" aria-label="扩展中心" hidden>
+  <div class="store-body">
+   <div id="extensions"></div>
+  </div>
+ </section>
+ <section class="view" hidden tabindex="-1" id="settings">
+ <div class="row"><h1>设置</h1><span id="buildVersion"></span><button type="button" data-close="settings" aria-label="返回"><i data-icon="left"></i>返回</button></div>
+ <div class="settingsNav" aria-label="设置分类">
+  <button data-panel="settingsForm" aria-pressed="true">常规</button>
+
+  <button data-panel="networkPanel" aria-pressed="false">网速配置</button>
+  <button data-panel="navigationPanel" aria-pressed="false">导航管理</button>
+  <button data-panel="securityForm" aria-pressed="false">收藏保护</button>
+  <button data-panel="manualPanel" aria-pressed="false">使用手册</button>
+  <button data-panel="creditPanel" aria-pressed="false">鸣谢</button>
+ </div>
+ <section id="navigationPanel" class="settings-body" hidden aria-label="导航管理">
+  <div class="nav-intro">
+    <div><h2>常用入口</h2><p id="navSummary" role="status"></p></div>
+    <button class="outline" id="navReset" type="button">全部移回首页</button>
+  </div>
+  <p class="hint">选择后立即保存。固定的入口会排在个人影片库左侧，首页不再重复显示。</p>
+  <div id="navChoices"></div>
+  <p class="hint">窗口较窄时，部分功能会收进「更多」。新资源的 NEW 提示会跟随入口。</p>
+ </section>
+ <form id="settingsForm">
+  <div class="settings-body">
+   <label>卡片上的磁链操作
+     <select id="magnetAction">
+       <option value="thunder">复制并用迅雷打开</option>
+       <option value="system">复制并用系统打开</option>
+       <option value="copy">仅复制</option>
+     </select>
+   </label>
+   <p class="hint">只有点击磁链操作按钮才会唤起外部应用。未安装迅雷时可直接粘贴已复制的磁链。</p>
+   <label>搜相似 · 最多显示
+     <span><input id="similarLimit" type="number" min="1" max="100" step="1" required> 部</span>
+   </label>
+   <p class="hint">按片名、系列、演员和类型查找其他片源，每次可选 1 至 100 部。</p>
+   <label>检索 · 每批搜索页数<span><input id="stagePageBatch" type="number" min="1" max="10" step="1" required> 页</span></label>
+   <label>光影剧场 · 建议播放上限（由网速配置调整）<span><input id="floatLimit" type="number" readonly title="默认 15 路，在网速配置中应用测速方案可更改"> 个</span></label>
+   <label>光影播放 · 下次播放时演示玩法<input id="showGuide" type="checkbox" role="switch"></label>
+   <label>光影播放 · 演示窗口数<span><input id="startCount" type="number" min="1" max="100" step="1" required> 个</span></label>
+   <p class="hint">首次播放会依次演示六种玩法，结束时专注播放你点中的影片。修改数量后可重新演示。平时每次只加一路，允许重复播放。</p>
+   <label>同名片源查找与换源次数（1–5 次，含首次）<input id="sourceAttempts" type="number" min="1" max="5" step="1" value="3" required></label>
+   <label>光影剧场 · 默认画质<select id="floatQuality"><option value="auto">自适应</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option></select></label>
+   <p class="hint">一键弹出可在确认后超过建议上限，负载较高时分批启动。应用网速方案后，默认画质也是普通布局中主画面的上限。单窗手动选档可固定画质。网页画质由原站控制，单一原片仍需接收原始码率。</p>
+   <label>光影剧场 · 放大画质<select title="仅提升主视频。1080p 需应用高性能设备和高速网络的测速方案" id="focusQuality"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
+   <p class="hint">在星球、弹幕和专注模式中放大影片时，优先使用这个档位。实际画质受片源、带宽和设备性能影响。</p>
+   <label>沉浸式观影 · 进入时全屏<input id="settingsRoomFullscreen" type="checkbox" role="switch" checked></label>
+   <label>沉浸式观影 · 下次打开时预演雨巷橱窗<input id="roomGuide" type="checkbox" role="switch"></label>
+   <label>截图墙 · 最多保留<span><input id="wallLimit" type="number" min="10" max="500" step="1" required> 张</span></label>
+   <p class="hint">可设 10 至 500 张，实际保留量按屏幕大小和上限取较小值。铺满后的截图间隔和随机跳转可在剧场玩法中调整。</p>
+   <label>光影播放 · 工具栏显示「一键弹出」<input id="quickOpenEnabled" type="checkbox" role="switch"></label>
+   <div id="quickOptions" hidden>
+    <p class="hint">只弹出当前可见影片，自动去重。满额时依次关闭最早打开的小窗。</p>
+   </div>
+  </div>
+  <div class="row footer"><button type="button" id="savePortable">导出偏好</button><button type="button" id="loadPortable">导入偏好</button><button type="button" data-close="settings">取消</button><button class="primary">保存设置</button></div>
+ </form>
+ <form hidden id="securityForm" autocomplete="off">
+  <div class="settings-body">
+   <div class="row prefSummary">
+    <div><h3 id="securityState"></h3><p class="hint" id="securityDetail"></p></div>
+    <button type="button" class="outline" id="lockNow">立即锁定</button>
+   </div>
+   <div id="securityFields">
+    <label id="oldLine">当前密码<input id="oldPassword" type="password" maxlength="256" autocomplete="current-password"></label>
+    <label>新密码<input id="newPassword" type="password" maxlength="256" autocomplete="new-password" placeholder="8 至 128 个字符"></label>
+    <label>确认密码<input id="repeatPassword" type="password" maxlength="256" autocomplete="new-password" placeholder="再次输入新密码"></label>
+    <label>每次解锁后保持<span><input id="unlockHours" type="number" min="0.25" max="168" step="0.25" required> 小时</span></label>
+    <p class="hint">默认 5 小时，最短 15 分钟，最长 7 天。共用电脑时，离开前可立即锁定。</p>
+   </div>
+   <p class="privacyNote">密码保护覆盖网络存储和本地存储入口。启用后会加密收藏并移除自动生成的 HTML，忘记密码无法恢复。导入的 HTML 原文件、手动导出的副本、搜索记录和缓存仍可单独访问。</p>
+   <p class="error" id="securityError" role="alert"></p>
+  </div>
+  <div class="row footer">
+   <button type="button" class="danger" id="disableLock">停用保护</button>
+   <button class="primary" id="saveProtection">启用密码保护</button>
+  </div>
+ </form>
+ <section hidden id="networkPanel" class="settings-body">
+   <div class="row net-heading"><h2>网速配置</h2><span class="hint" id="netActive"></span><button id="netReset" class="outline" type="button">恢复默认</button></div>
+   <div class="net-budgets">
+    <label>带宽占用上限<input type="range" id="netBandwidth" min="10" max="100" step="5" value="60" aria-describedby="netAdvice"><output id="netBandwidthValue" for="netBandwidth">60%</output></label>
+    <label>CPU 占用上限<input type="range" id="netCpu" min="10" max="100" step="5" value="50" aria-describedby="netAdvice"><output id="netCpuValue" for="netCpu">50%</output></label>
+    <p id="netAdvice" role="status" hidden></p>
+   </div>
+   <div class="row"><label>下载 Mbps <input type="number" min="0.1" step="0.1" id="localDown"></label><label>上传 Mbps <input type="number" min="0.1" step="0.1" id="localUp"></label></div><div class="row net-trigger"><button id="netMeasure" type="button" class="primary"><i data-icon="chart"></i><span>估算方案</span></button>
+    <button id="netCancel" type="button" class="outline" hidden>取消测速</button>
+    <span class="hint">输入当前上下行带宽，用本地 CPU 负载估算方案，不发起测速请求。</span>
+   </div>
+   <p id="netStatus" role="status">调整两个上限后测速，即可比较四套方案。选择「一键使用」后才会改动设置。</p>
+   <div id="netStats"></div>
+   <div id="netPlans"></div>
+  </section>
+
+ <div id="creditPanel" hidden></div>
+ <div id="manualPanel" hidden></div>
+
+ </section>
+ <section class="view" hidden tabindex="-1" id="skins" aria-labelledby="skinTitle">
+  <div class="row skin-heading">
+   <h1 id="skinTitle">换肤</h1><span id="skinCount"></span>
+   <button type="button" id="skinExport" class="outline"><i data-icon="down"></i>批量导出</button>
+   <button type="button" id="closeSkins" title="返回"><i data-icon="left"></i>返回</button>
+  </div>
+  <div id="skinPanel">
+   <div id="skinCards" role="group" aria-label="选择皮肤预览"></div>
+   <div class="skin-preview-pane">
+    <div class="skin-window">
+     <div class="skin-window-bar">
+      <span class="skin-brand"><img src="icon.png" width="25" height="25" alt=""><b>光影箱庭</b></span>
+      <div id="skinPages" role="group" aria-label="切换预览页面"></div>
+     </div>
+     <div id="skinPreview" class="skin-demo" role="img"></div>
+    </div>
+    <div class="skin-footer">
+     <div aria-live="polite" aria-atomic="true"><h2 id="skinName"></h2><p id="skinCaption"></p></div>
+     <button type="button" id="skinApply" class="primary">应用皮肤</button>
+    </div>
+    <div class="skin-choices"></div>
+    <p id="skinStatus" role="status" hidden></p>
+   </div>
+  </div>
+ </section>
+ <section class="view" hidden tabindex="-1" id="media">
+ <div class="row"><h1 id="playerName">播放器</h1><button type="button" id="playerLibrary" class="outline" aria-expanded="false" aria-controls="playerQueue"><i data-icon="star"></i>个人影片库</button><button id="closePlayer" title="停止播放并返回"><i data-icon="left"></i>返回</button></div>
+ <div id="playerLayout">
+ <div id="playbackArea">
+ <div id="sitePlayer" hidden>
+  <div id="webViewport"><span role="status" class="media-notice" data-state="loading"><span>正在连接站点播放器…</span></span></div>
+  <div class="row"><strong id="webHost"></strong><span id="mixDecoded" hidden></span><span id="webStatus" role="status"></span>
+   <button type="button" id="webRetry" class="outline"><i data-icon="refresh"></i>重试</button>
+   <button type="button" id="webSwitch" class="outline" hidden>切换原站模式</button>
+  </div>
+ </div>
+ <form id="magnetForm" class="row"><input id="uri" placeholder="粘贴磁力、迅雷或视频直链" autocomplete="off" maxlength="24576" required><button class="primary">播放</button><button type="button" id="openFile">本地视频</button></form>
+ <div id="screen">
+  <video id="movie" playsinline></video>
+  <div id="buffer">选择本地视频，或粘贴磁力、迅雷、视频直链</div>
+  <div id="controls" class="row">
+   <button id="toggle" title="播放或暂停"><i data-icon="play"></i></button><span id="clock">00:00</span>
+   <input id="seek" type="range" min="0" max="100" value="0" step="1" aria-label="进度">
+   <span id="length">--:--</span>
+   <input id="volume" title="音量" aria-label="音量" type="range" min="0" max="1" value="0.85" step=".01">
+   <select id="quality" aria-label="预览画质"><option value="auto">自动 · 720p</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option><option value="original">原始尺寸</option></select>
+   <button id="fullscreen" title="全屏"><i data-icon="expand"></i></button>
+  </div>
+ </div>
+ <p id="mediaStatus"></p>
+ <div class="hint">有同片多种清晰度时优先选合适的文件。单一片源只在本机缩放，网络仍需接收原始码率。</div>
+ </div>
+ <aside id="playerQueue" aria-label="个人影片库播放列表" hidden>
+   <div class="row queue-tabs" role="group" aria-label="片单来源">
+    <button type="button" id="queueNetwork" aria-pressed="true">网络存储</button>
+    <button type="button" id="queueLocal" aria-pressed="false">本地存储</button>
+   </div>
+   <select id="queueFile" aria-label="本地 HTML 片单" hidden></select>
+   <input type="search" id="queueSearch" placeholder="搜索片单中的影片" aria-label="搜索片单中的影片" autocomplete="off">
+   <p id="queueStatus" role="status"></p>
+   <div id="queueList" aria-label="播放列表"></div>
+   <div class="row queue-actions">
+    <button id="queuePrev" type="button" disabled><i data-icon="left"></i>上一部</button>
+    <button id="queueNext" type="button" disabled>下一部<i data-icon="right"></i></button>
+    <label title="检测到影片播放结束后，播放列表中的下一部。部分站点需手动切换。"><input id="queueAuto" type="checkbox" checked>自动连播</label>
+   </div>
+ </aside>
+ </div>
+ </section>
+</main>
+<div id="theater" hidden>
+  <canvas id="stageFx" width="0" height="0" aria-hidden="true" hidden></canvas>
+  <div id="stage">
+    <section id="musicDesk" hidden aria-label="音乐点歌台">
+      <div class="ktv-library">
+        <div class="ktv-heading">
+          <h2><svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor" aria-hidden="true"><path d="M8 5l13-3v14a3.7 3.1-18 1 1-2-2.8V7L10 9v9a3.7 3.1-18 1 1-2-2.8Z"/></svg>点歌台</h2>
+          <span id="musicCount"></span>
+          <label class="ktv-search"><i data-icon="search"></i><input type="search" id="musicSearch" autocomplete="off" placeholder="搜索片名" aria-label="搜索点歌台片名"></label>
+        </div>
+        <div id="musicDiscs"></div>
+        <nav class="ktv-pager" aria-label="唱片翻页">
+          <button id="musicBack" aria-label="上一页"><i data-icon="left"></i>上一页</button>
+          <output id="musicPage"></output>
+          <button id="musicForward" aria-label="下一页">下一页<i data-icon="right"></i></button>
+        </nav>
+      </div>
+      <section class="ktv-deck" aria-label="主播放">
+        <div class="ktv-current">
+          <span class="ktv-light" id="musicStatus">正在播放</span>
+          <strong id="musicTitle" aria-live="polite"></strong>
+        </div>
+        <div id="musicFrame" aria-hidden="true"></div>
+        <div class="ktv-buttons">
+          <button id="musicReplay" title="从头播放"><i data-icon="refresh"></i>重唱</button>
+          <button id="musicPrev" aria-label="上一首" title="上一首"><svg viewBox="0 0 24 24"><path d="M4 4h2v16H4zm16 0v16L8 12z"/></svg></button>
+          <button id="musicPlay" aria-label="暂停"><i data-icon="pause"></i></button>
+          <button id="musicNext" aria-label="下一首" title="下一首"><svg viewBox="0 0 24 24"><path d="M18 4h2v16h-2zM4 4v16l12-8z"/></svg></button>
+          <button id="musicRandom" aria-pressed="false" title="随机播放，开启后立即切至另一首"><i data-icon="mix"></i>随机</button>
+          <button id="musicMute" aria-label="一键静音"><i data-icon="speaker"></i></button>
+        </div>
+        <div class="ktv-fx">
+          <div class="ktv-presets" id="musicTone" role="group" aria-label="音乐风格"><span>风格</span></div>
+          <div class="ktv-presets" id="musicFun" role="group" aria-label="趣味音效"><span>趣味</span></div>
+          <small id="musicSignal" role="status"></small>
+        </div>
+      </section>
+    </section>
+    <canvas id="musicMeter" aria-label="主视频实时音频频谱" hidden></canvas>
+    <div id="world"></div><div id="screens"></div>
+    <div id="spinHint"><span id="frontCount"></span>左右拖动星球 · 点击画面投射</div>
+    <div id="projectionBeam" hidden></div>
+  </div>
+  <div id="floatTools" aria-label="光影剧场" role="group" hidden>
+    <div id="stageConsole">
+      <div id="stageLaunch">
+        <button id="hall" title="显示或隐藏所有画面" aria-controls="stage shotPage"><i data-icon="play"></i>光影剧场</button>
+      </div>
+      <div id="modes">
+        <button data-layout="free">自由</button><button data-layout="grid">平铺</button>
+        <button data-layout="globe" title="视频贴在地球表面旋转，可左右拖动">星球</button><button data-layout="danmaku">弹幕</button><button data-layout="focus">专注</button>
+        <button data-layout="music" title="唱片点歌、频谱与调音">音乐</button>
+        <button id="wallMode" title="边播边截，点击截图回到对应时间">截图墙</button>
+      </div>
+      <button type="button" class="stageCycle" id="cycleLayout"><i data-icon="refresh" aria-hidden="true"></i><span>自由</span></button>
+      <button id="scramble" class="stage-picker" aria-label="窗口排序" aria-controls="sortChoices" aria-expanded="false"><i data-icon="right"></i><span class="sort-label">排序</span><span id="sortName">右侧</span><i class="picker-caret" data-icon="up" aria-hidden="true"></i></button>
+      <div id="stageBackdrop" role="group" aria-label="背景模式">
+        <button data-effect="dim" title="压暗并锁定底页，点击空白处收起剧场">暗场</button>
+        <button data-effect="clear" title="保留原景，可操作和滚动下方页面">原景</button>
+      </div>
+      <button type="button" class="stageCycle" id="cycleEffect"><i data-icon="refresh" aria-hidden="true"></i><span>暗场</span></button>
+      <button type="button" class="stage-picker" id="effectToggle" aria-controls="effectChoices" aria-expanded="false">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 4Q11 13 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 2v6m-3-3h6m-2 12v4m-2-2h4"/></svg>特效<i class="picker-caret" data-icon="up" aria-hidden="true"></i>
+      </button>
+      <button id="playOptions" title="玩法设置" aria-label="玩法设置" aria-controls="showOptions" aria-expanded="false"><i data-icon="settings"></i></button>
+    </div>
+    <div id="stageMonitor" role="group" aria-label="画面与声音">
+      <span id="routeBadge" role="status" title="当前画面数 / 建议上限，默认 15 路，应用测速方案后调整。红色表示已超出建议上限"><span id="floatCount"></span> 路</span>
+      <label title="统一调整画面大小">尺寸<input id="sizeAll" type="range" min="55" max="145" step="5" value="100" aria-label="统一调整画面大小"><output for="sizeAll" id="sizeValue">100%</output></label>
+      <label id="speedLabel" title="调整地球自转、弹幕移动或截图墙滚动速度">速度<select id="motionSpeed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <div id="stageTransport">
+        <button id="pauseAll" type="button" aria-pressed="false" aria-label="全暂停" title="全暂停"><i data-icon="pause" aria-hidden="true"></i></button>
+        <button id="stageMute" type="button" aria-pressed="false" aria-label="全静音" title="全静音，保留各自音量"><i data-icon="speaker" aria-hidden="true"></i></button>
+      </div>
+    </div>
+  </div>
+  <div id="sortChoices" class="stage-choices" role="group" aria-label="窗口填充方向" hidden>
+    <button data-order="left" title="从左向右，每列最多 5 个"><i data-icon="left"></i>左侧</button>
+    <button data-order="right" title="从右向左，每列最多 5 个"><i data-icon="right"></i>右侧</button>
+    <button data-order="up" title="从上向下，每行最多 6 个"><i data-icon="up"></i>上侧</button>
+    <button data-order="down" title="从下向上，每行最多 6 个"><i data-icon="down"></i>下侧</button>
+    <button data-order="random" title="随机排列，5 个起尽量铺满"><i data-icon="mix"></i>随机</button>
+  </div>
+  <div id="effectChoices" class="stage-choices" role="group" aria-label="背景特效" hidden>
+    <button data-fx="none" title="关闭背景特效"><i data-icon="empty" aria-hidden="true"></i>关闭</button>
+    <button data-fx="mist" title="雾化 · 雨珠沿玻璃滑落">雾化</button>
+    <button data-fx="bokeh" title="星尘 · 蓝色光雾与金色光斑">星尘</button>
+    <button data-fx="silk" title="流绸 · 交织的彩色光带">流绸</button>
+    <button data-fx="aurora" title="极光 · 星夜下的极光与山影">极光</button>
+  </div>
+  <form id="showOptions" hidden>
+    <div class="row"><h3>光影剧场 · 玩法设置</h3><button type="button" id="dismissOptions" aria-label="收起"><i data-icon="close"></i></button></div>
+    <fieldset><legend>通用玩法</legend>
+      <label>新画面随机起播<input type="checkbox" id="randomStart" role="switch"></label>
+      <label>定时随机跳转<input type="checkbox" id="jumpEnabled" role="switch"></label>
+      <div class="jumpRow">每 <input id="jumpMinutes" type="number" min="1" max="120" required aria-label="间隔分钟数"> 分钟随机选取 <input id="jumpPercent" type="number" min="1" max="100" required aria-label="抽取百分比"> %</div>
+      <p>仅跳转正在播放且可定位的影片，部分片源需要重新缓冲。</p>
+    </fieldset>
+    <fieldset id="modeOptions"><legend id="modeLabel">当前模式</legend>
+      <label data-for="free">窗口间距 <span><input type="number" id="freeGap" min="0" max="24" required> 像素</span></label>
+      <label data-for="grid">平铺间距 <span><input type="number" id="gridGap" min="0" max="24" required> 像素</span></label>
+      <div data-for="free">
+        <label>悬停放大主画面<input id="freeHoverZoom" type="checkbox" role="switch"></label>
+        <label>同时播放所有声音<input id="freeAllSound" type="checkbox" role="switch"></label>
+        <label>随机切换声音<input id="freeRotateSound" type="checkbox" role="switch"></label>
+        <label>切换间隔<span><input id="freeSoundSeconds" type="number" min="1" max="600" required> 秒</span></label>
+        <p>悬停时只听当前窗口。关闭随机切换后，移开鼠标仍听最后选中的窗口。</p>
+      </div>
+      <div data-for="grid">
+        <label>悬停放大主画面<input id="gridHoverZoom" type="checkbox" role="switch"></label>
+        <label>同时播放所有声音<input id="gridAllSound" type="checkbox" role="switch"></label>
+        <label>随机切换声音<input id="gridRotateSound" type="checkbox" role="switch"></label>
+        <label>切换间隔<span><input id="gridSoundSeconds" type="number" min="1" max="600" required> 秒</span></label>
+        <p>悬停时只听当前窗口。关闭随机切换后，移开鼠标仍听最后选中的窗口。</p>
+      </div>
+      <label data-for="globe">拖动后停留 <span><input type="number" id="spinDelay" min="1" max="60" required> 秒</span></label>
+      <label data-for="danmaku">放大宽度 <span><input type="number" id="zoomWidth" min="40" max="90" required> %</span></label>
+      <label data-for="focus">主画面缩放 <span><input type="number" id="focusSize" min="55" max="145" required> %</span></label>
+      <label data-for="music">播完自动切歌<input type="checkbox" id="musicAuto" role="switch"></label>
+      <div data-for="wall">
+        <label>最多保留 <span><input type="number" id="stageWallLimit" min="10" max="500" required> 张</span></label>
+        <div class="jumpRow">随机间隔 <input type="number" id="wallMinSeconds" aria-label="最短截图间隔秒数" min="1" max="600" required> 至 <input type="number" id="wallMaxSeconds" aria-label="最长截图间隔秒数" min="1" max="600" required> 秒</div>
+        <label>截图后随机跳转<input type="checkbox" id="wallRandom" role="switch"></label>
+        <p>先快速铺满，再按上方间隔截图。新图会替换最早的截图。</p>
+      </div>
+    </fieldset>
+    <div class="row"><button type="button" id="allOptions">更多设置</button><button type="button" id="stageAutoConfig" title="按网速和 CPU 预算推荐设置">自动配置</button><button id="jumpNow" type="button" class="outline">立即跳转</button><button class="primary">保存</button></div>
+  </form>
+  <div id="shotPage" hidden></div>
+</div>
+<dialog id="sourceDialog" aria-labelledby="sourceHeading">
+ <div class="row"><h2 id="sourceHeading"></h2><button type="button" id="sourceDone" aria-label="关闭"><span data-icon="close"></span></button></div>
+ <div id="sourceBody"></div>
+</dialog>
+<section id="mixPage" hidden aria-label="随心看">
+ <header class="mix-bar">
+  <h1><i data-icon="play"></i><span id="mixHeading">随心看</span></h1>
+  <div id="playlistTools" hidden>
+   <div role="group" aria-label="筛选片单"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="starred" aria-pressed="false">星标</button></div>
+   <select id="playlistOrder" aria-label="片单排序"><option value="time">时间排序</option><option value="quantity">数量排序</option><option value="name">名字排序</option></select>
+  </div>
+  <select id="mixSource" aria-label="选择片单网站"></select>
+  <div class="mix-categories">
+   <button id="mixChannelBefore" type="button" title="向左浏览频道" aria-label="向左浏览频道" hidden><i data-icon="left"></i></button>
+   <div id="mixChannels" role="group" aria-label="切换网站频道"></div>
+   <button id="mixChannelAfter" type="button" title="向右浏览频道" aria-label="向右浏览频道" hidden><i data-icon="right"></i></button>
+  </div>
+  <div id="mixPolicy" role="group" aria-label="随心看播放偏好">
+   <button type="button" data-target="1080" aria-pressed="true" title="画质优先，目标 1080p。实际清晰度以片源和账号可用档位为准"><i data-icon="mixHd"></i>画质优先</button>
+   <button type="button" data-target="480" aria-pressed="false" title="流畅度优先，目标 480p。单一清晰度的片源可能无法降低流量"><i data-icon="mixSpeed"></i>流畅度优先</button>
+  </div>
+  <button type="button" hidden id="playlistShop" title="本地扩展 · 片单库" aria-label="获取片单"><i data-icon="store"></i></button>
+  <button type="button" hidden id="playlistExport" aria-label="批量导出片单" title="批量导出片单"><i data-icon="playlistExport"></i></button>
+  <button type="button" id="mixReload" title="重载当前片单" aria-label="重载当前片单"><i data-icon="refresh"></i></button>
+  <button type="button" id="mixCompact" aria-pressed="false"><i data-icon="pip"></i>精简</button>
+  <button type="button" id="mixBack"><i data-icon="left"></i>返回</button>
+ </header>
+ <section id="mixStage">
+  <header class="mix-caption"><span id="mixChannelTitle"></span><span id="mixCount"></span></header>
+  <div id="mixReel">
+   <div id="mixWings"></div>
+   <div id="mixMain">
+    <div id="mixNotice" role="status"></div>
+    <div id="mixDetails">
+     <div><strong id="mixTitle"></strong><small id="mixMeta"></small></div>
+     <button id="mixFull" title="放大播放区域"><i data-icon="expand"></i>放大</button>
+    </div>
+   </div>
+   <button class="mix-skip" id="mixPrev" aria-label="上一部"><i data-icon="left"></i></button>
+   <button class="mix-skip" id="mixNext" aria-label="下一部"><i data-icon="arrow"></i></button>
+  </div>
+  <div id="mixUpNext" aria-live="polite"></div>
+  <div class="mix-rail">
+   <button id="mixBefore" aria-label="向左浏览片单"><i data-icon="left"></i></button>
+   <div id="mixStrip" aria-label="当前片单"></div>
+   <button id="mixAfter" aria-label="向右浏览片单"><i data-icon="arrow"></i></button>
+  </div>
+ </section>
+</section>
+
+
+<dialog id="unlockDialog">
+ <form id="unlockForm" autocomplete="off">
+  <div class="row"><i data-icon="lock"></i><h2>解锁个人影片库</h2></div>
+  <p class="hint" id="unlockMessage"></p>
+  <input id="unlockPassword" type="password" required autocomplete="current-password" maxlength="256" placeholder="输入收藏密码" aria-label="收藏密码">
+  <p id="unlockError" class="error" role="alert"></p>
+  <div class="row footer"><button type="button" data-close="unlockDialog">取消</button><button class="primary" id="unlockSubmit">解锁</button></div>
+ </form>
+</dialog>
+<dialog id="editor">
+ <form id="siteForm">
+ <div class="row"><h2 id="editTitle">添加网站</h2><button type="button" data-close="editor"><i data-icon="close"></i></button></div>
+ <label>网站分组<input id="siteGroup" list="siteGroups" maxlength="32" placeholder="输入新组名或选择已有分组，留空即未分组"></label>
+ <div class="pair"><label>网站名称<input id="siteName" placeholder="我的资源站" required></label><label>网站地址<input type="url" id="siteUrl" placeholder="请填写完整网站地址" required></label></div>
+ <div class="row group"><h3>采集方案</h3><button type="button" id="addProfile"><i data-icon="plus"></i>新增方案</button></div>
+ <div id="profiles"></div>
+ <div id="editorError" class="error"></div>
+ <div class="row footer"><button type="button" data-close="editor">取消</button><button class="primary">保存网站</button></div>
+ </form>
+</dialog>
+
+<dialog id="exportDialog"><h2>导出本地库</h2><p id="exportText"></p><progress id="progress"></progress><div class="row footer"><button id="cancelExport">取消</button><button id="reveal" class="primary" hidden>在文件夹中查看</button></div></dialog>
+<div id="toast" hidden role="status"></div>
+</body></html>

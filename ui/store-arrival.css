@@ -1,0 +1,25 @@
+/* Decorative layers never own focus, input or space in the navigation. */
+.store-motion{position:fixed;top:0;left:0;pointer-events:none;z-index:100000;will-change:transform,opacity;
+  user-select:none;white-space:nowrap}
+.store-flight{display:flex;align-items:center;gap:4px;padding:4px 9px;border-radius:9px;color:#35250c;
+  background:linear-gradient(115deg,#fff5bd,#ffda7b 65%,#ffbd58);border:1px solid #fff6bf;
+  font:900 13px/17px "Segoe UI",sans-serif;letter-spacing:.04em;
+  box-shadow:0 0 0 2px #101c27aa,0 3px 16px #060d18bb,0 0 20px #ffda7b70}
+.store-flight::before{content:"✦";font-size:14px}
+.store-spark{width:7px;height:7px;border-radius:50%;background:#ffecb0;box-shadow:0 0 9px #ffca61}
+.store-ring{border:2px solid #ffdd82;box-shadow:0 0 10px #ffde8366;border-radius:50%;height:29px;width:29px}
+.store-route{border-radius:7px;font:600 12px/20px "Microsoft YaHei UI",sans-serif;color:#ffe39a;
+  border:1px solid #896d41;background:#201f1af5;padding:2px 9px;box-shadow:0 4px 16px #0005}
+#networkStorage{position:relative}
+#networkStorage .store-new{right:-8px;top:-7px}
+#core [data-view="home"] .store-new{right:0}
+#core>button:has(.store-new){isolation:isolate}
+#core>button:has(.store-new)::before{position:absolute;content:"";inset:0 1px;z-index:-1;pointer-events:none;
+  background:radial-gradient(84% 60% at 80% 0%,#ffca5328,transparent)}
+.extension-result .extension-path{color:#76dbca}
+#themes .store-fresh .room-preview::after,.wf-card.store-fresh .wf-meta::before{
+  content:"NEW";background:#ffda7b;color:#332005;font:800 10px/14px "Segoe UI",sans-serif;
+  padding:1px 5px;border-radius:5px;pointer-events:none}
+#themes .store-fresh .room-preview::after{position:absolute;right:8px;top:9px}
+.wf-card.store-fresh .wf-meta::before{position:absolute;top:9px;left:50%;transform:translateX(-50%);z-index:5}
+@media(prefers-reduced-motion:reduce){.store-flight,.store-spark,.store-ring{display:none}}

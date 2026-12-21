@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>网站登录 · 光影箱庭 LumiGarden</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="login.css">
+</head>
+<body>
+<header>
+  <div class="identity">
+    <div class="row"><svg width="17" height="18" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="9" width="14" height="11" rx="3"/><path d="M6 9V6a4 4 0 0 1 8 0v3M10 13v3"/></svg><strong id="origin" dir="ltr">正在打开网站…</strong></div>
+    <p id="hint" role="status">请核对域名后在原站登录。登录有效期由网站决定。</p>
+  </div>
+  <button id="home" class="outline">返回入口</button>
+  <button id="refresh" class="outline">刷新</button>
+  <button id="done" class="primary" disabled>登录完成</button>
+</header>
+<main><p id="detail">正在连接登录页面…</p></main>
+</body>
+</html>

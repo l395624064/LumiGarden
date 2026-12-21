@@ -1,0 +1,100 @@
+#mediaSource {
+  max-width: clamp(120px, 19vw, 218px);
+  padding: 5px 8px;
+  text-overflow: ellipsis;
+}
+#screen #seek { min-width: 55px; }
+#screen #movie:focus { outline: none; }
+#screen #movie { cursor: pointer; }
+#mediaStatus {
+  min-height: 1.55em;
+  font-variant-numeric: tabular-nums;
+  color: #adbdc6;
+}
+.media-notice {
+  max-width: min(100%, 510px);
+  border-radius: 10px;
+  line-height: 1.65;
+  color: #dbe5e8;
+}
+.media-notice:not([data-state=""]) { background: #11171bed; padding: 14px 20px; }
+.media-notice[data-state="error"] { color: #ffcdbd; }
+.media-notice[data-state="loading"] > span::before {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #427065;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  margin-right: 9px;
+  vertical-align: -3px;
+  animation: media-spin .9s linear infinite;
+}
+@keyframes media-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .media-notice[data-state="loading"] > span::before { animation: none; }
+}
+.media-actions {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  justify-content: center;
+}
+.media-actions button, .media-actions button.primary { padding: 6px 13px; font-size: 13px; }
+#media[data-web] :is(#magnetForm,#screen,#mediaStatus,.hint){display:none}
+#webViewport{margin:12px 0;background:#080a0c;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 252px);display:grid;place-items:center}
+#sitePlayer>.row{gap:12px;font-size:13px}
+#sitePlayer button{padding:6px 12px;font-size:13px}
+#webStatus{flex:1;min-width:0;color:var(--sub)}
+#webHost{font-weight:500;color:var(--accent)}
+
+#playerLibrary[aria-expanded=true], .queue-tabs [aria-pressed=true] {
+  color:var(--accent); background:var(--deep);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent);
+}
+#playerLibrary { flex:none; }
+#playerLayout { display:flex; align-items:flex-start; gap:18px; }
+#playbackArea { min-width:0; flex:1; }
+#playerQueue {
+  width:clamp(266px,24vw,308px); flex:none;
+  height:clamp(338px,100vh - 184px,740px); margin-top:12px; padding:12px;
+  display:flex; flex-direction:column; gap:10px;
+  background:var(--surface); border:1px solid var(--line); border-radius:10px;
+}
+#playerQueue :is(input[type=search],select){width:100%;font-size:13px;text-overflow:ellipsis}
+#playerQueue :is(button,input,select){flex-shrink:0}
+.queue-tabs {gap:3px; padding:3px; background:#0003; border-radius:8px}
+.queue-tabs button {flex:1; font-size:13px; padding:7px}
+#queueStatus {color:var(--sub); font-size:12px; margin-inline:3px; overflow-wrap:anywhere}
+#queueList {min-height:0; flex:1; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin}
+#queueList button {
+  display:flex; width:100%; padding:11px 8px; gap:9px; text-align:left;
+  font-size:13px; color:var(--text); margin-bottom:3px;
+}
+#queueList button[aria-current=true] {color:var(--accent);background:var(--deep);box-shadow:inset 3px 0 var(--accent)}
+#queueList button:focus-visible {outline-offset:-2px}
+#queueList .queue-number {font-variant-numeric:tabular-nums; opacity:.7; font-size:12px}
+#queueList small {color:var(--sub);font-size:11px}
+#queueList .queue-title {flex:1; min-width:0; white-space:normal; overflow-wrap:anywhere;
+  overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2}
+.queue-actions {gap:3px; padding-top:9px; border-top:1px solid var(--line)}
+.queue-actions button {font-size:12px; padding:7px 3px; gap:1px}
+.queue-actions label {display:flex; align-items:center; gap:5px; margin-left:auto; white-space:nowrap; font-size:12px}
+#media:has(#playerQueue:not([hidden])) #playbackArea {container-type:inline-size}
+#media:has(#playerQueue:not([hidden])) #screen:not(:fullscreen) #movie {height:clamp(220px,100vh - 335px,56.25cqw)}
+@container (max-width:770px) {
+  #controls {gap:5px; padding-inline:4px}
+  #controls button {padding-inline:6px}
+  #controls #volume {width:56px}
+  #mediaSource {max-width:100px}
+  #webStatus {font-size:12px}
+}
+@container (max-width:585px) {
+  #screen:not(:fullscreen) #controls {flex-wrap:wrap; height:auto; padding:5px}
+  #screen:not(:fullscreen) #seek {flex-basis:42%}
+  #sitePlayer>.row {flex-wrap:wrap}
+  #sitePlayer #webHost {display:none}
+}

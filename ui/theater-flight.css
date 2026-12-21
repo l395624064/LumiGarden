@@ -1,0 +1,13 @@
+/* Keep the projected video above the stage while the sphere and player
+   converge. Clipping to the globe starts only after the return is complete. */
+#theater #stage[data-returning=globe] #screens{clip-path:none}
+#theater #stage[data-returning=globe] #spinHint{display:none}
+#theater #stage[data-returning] .projector{pointer-events:none}
+#theater #stage .projector[data-flight=out]{z-index:10000!important;pointer-events:none}
+#theater #stage[data-enlarged] .projector>.resize-edge{display:none}
+#theater #stage:is([data-enlarged=grid],[data-enlarged=free]) .projector:not(.enlarged){filter:brightness(.64)}
+@media (prefers-reduced-motion:no-preference){
+  #stage[data-returning=globe] :is(#world canvas:last-child,.projector:not([data-flight])){
+    transition:transform .45s cubic-bezier(.22,.82,.22,1)
+  }
+}

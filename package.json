@@ -1,0 +1,28 @@
+{
+  "name": "lumigarden-source",
+  "version": "2.0.0-beta.58",
+  "private": true,
+  "description": "光影箱庭 · LumiGarden · 一起看见，一起成长。",
+  "productName": "LumiGarden Source",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "pack": "node pack.cjs",
+    "verify": "electron . --verify-runtime"
+  },
+  "dependencies": {
+    "@zip.js/zip.js": "2.28.0",
+    "semver": "7.8.6",
+    "webtorrent": "2.8.5"
+  },
+  "overrides": {
+    "webtorrent": {
+      "uint8-util": "2.2.5"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  },
+  "starterScene": "train"
+}

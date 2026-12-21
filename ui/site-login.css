@@ -1,0 +1,40 @@
+.site-login-heading{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+.site-login-heading .site-login-state{display:inline-flex;align-items:center;gap:6px;color:var(--sub);font-size:12px;white-space:nowrap;padding:4px 8px;border-radius:12px;background:color-mix(in srgb,currentColor 8%,transparent);line-height:16px}
+.site-login-heading .site-login-state:enabled:hover{background:color-mix(in srgb,currentColor 17%,transparent)}
+.site-login-heading .site-login-state:disabled{cursor:default;opacity:1}
+.site-login-heading .site-login-state[hidden]{display:none}
+.site-login-state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.site-login-state:enabled::after{content:"↻";font:15px/1 system-ui;opacity:.8}
+.site-login-state[data-state=unknown]::before{background:none;border:1px solid currentColor;box-sizing:border-box}
+.site-login-state[data-state=confirmed]{color:var(--accent)}
+.site-login-state[data-state=expired]{color:#f4ba78}
+.site-login-state[data-state=error]{color:#ff978a}
+.site-login-state[data-state=open],.site-login-state[data-state=checking]{color:#85c7ff}
+.site-login-state[data-state=checking]::before{background:none;width:10px;height:10px;border:1.5px solid currentColor;border-right-color:transparent;animation:login-check .85s linear infinite}
+@keyframes login-check{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.site-login-state[data-state=checking]::before{animation:none}}
+.site-login-open{color:var(--accent);background:var(--deep)}
+.site-login-open:hover:enabled{background:#1c433b}
+.site-actions{display:flex;align-items:center;gap:6px}
+.site-private{color:var(--sub);font-size:13px}
+.site-actions .site-private{padding:7px}
+.site-private[aria-pressed=true]{background:#483722;color:#f8c675}
+#editor .site-login-heading label{margin:0}
+.site-login-panel{margin-top:14px}
+.site-login-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-top:6px}
+.site-login-controls input{font-size:13px}
+.site-login-controls button{font-size:13px;padding:8px 16px}
+.site-login-notice{margin-top:5px;font-size:12px;overflow-wrap:anywhere}
+.site-login-notice:not(.error){color:var(--sub)}
+@media(max-width:760px){
+  #sites .content>.row{flex-wrap:wrap}
+  #sites .site{display:grid;grid-template-columns:auto auto minmax(0,1fr);padding:14px;gap:10px}
+  .site-actions{grid-column:1/-1;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+  .site-actions button:nth-child(2){margin-right:auto}
+}
+@media(max-width:540px){
+  #editor{padding:16px}
+  #editor .pair{grid-template-columns:1fr;gap:0}
+  .site-login-controls{grid-template-columns:1fr 1fr}
+  .site-login-controls input{grid-column:1/-1}
+}

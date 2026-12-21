@@ -1,0 +1,60 @@
+.projector.showing-web :is(video,.screenMessage){display:none}
+.show-web-viewport{position:absolute;inset:0;overflow:hidden;background:#080b10}
+.projector.showing-web .show-web-viewport{grid-area:1/1/2/2}
+:is(.projector,.room-surface) webview.show-web{display:flex;position:absolute;left:0;top:0;transform-origin:0 0;cursor:auto}
+/* A site's fullscreen API changes its guest only. Give that same guest
+   the entire application surface, without remounting or losing its time. */
+#theater:has(.web-full){inset:0;z-index:1000}
+#theater:has(.web-full) #stage{inset:0}
+#theater:has(.web-full) #floatTools,
+#theater .web-full :is(header,footer,.resize-edge),
+#theater:has(.web-full) .projector:not(.web-full){display:none!important}
+#theater .projector.web-full{
+  width:100%!important;height:100%!important;transform:none!important;inset:0!important;
+  opacity:1!important;animation:none;transition:none;border-radius:0;grid-template-rows:1fr!important
+}
+#theater .projector.web-full::after{display:none}
+.projector.satellite .show-web-viewport{pointer-events:none}
+#theater[data-mode=globe] .projector webview.show-web{pointer-events:none}
+/* Only the grip and window commands belong at the top. Leave the site's
+   title and top-right actions clickable on either side of the grip. */
+.projector.showing-web header{
+  cursor:grab;left:50%;right:auto;top:4px;transform:translateX(-50%);
+  width:max-content;max-width:calc(100% - 8px);padding:0 2px;gap:1px;
+  background:#071117df;border-radius:7px;line-height:1.3
+}
+.projector.showing-web header::before{
+  content:"";height:12px;width:14px;flex:none;
+  background:radial-gradient(circle,#aac8c6 1px,transparent 1.2px) center / 4px 4px
+}
+.projector.showing-web header :is(b,strong),.projector.showing-web.satellite header{display:none}
+.projector.showing-web .web-switch{color:#9ff1da}
+.projector.showing-web footer,.projector.showing-web footer>:not(.web-quick,.film-sliders){display:none}
+.projector .web-quick{display:flex;align-items:center;flex:none;gap:1px}
+.projector.showing-web footer .web-quick{padding:0}
+/* Follow the displayed window, including drag resize and auto layout.
+   Site control detection may lag or miss a custom player altogether. */
+@container (width < 376px){
+  .projector.showing-web[data-media-controls]:not(.satellite) footer{display:flex}
+}
+@container (width < 235px){
+  .projector.showing-web header button{padding:3px}
+  .projector.showing-web header::before{width:8px}
+}
+@container (width < 215px){
+  .projector.showing-web header .web-switch{display:none}
+  .projector.showing-web header{font-size:11px}
+}
+.show-web-status{position:absolute;inset:0;display:flex;align-content:center;justify-content:center;gap:6px;flex-wrap:wrap;background:#0b131cf5;color:#cfdae0;font-size:12px;text-align:center;padding:8px}
+.show-web-status.web-fallback{inset:auto 6px 14%;padding:5px 8px;background:#071117e8;color:#ffda98;border-radius:6px;pointer-events:none}
+.show-web-status span{flex-basis:100%;overflow-wrap:anywhere}
+.show-web-status button{background:#194137;color:#95efda}
+.web-magnet-note{
+  position:absolute;left:6px;right:6px;bottom:6px;display:flex;align-items:center;justify-content:center;
+  gap:4px;padding:4px 6px;background:#09151ef2;color:#ffe1a6;font-size:11px;line-height:1.4;border-radius:6px
+}
+.web-magnet-note .systemMagnet{background:#194137;color:#95efda}
+.projector:is([data-media-controls],.satellite) .web-magnet-note{display:none}
+@container(width < 230px){
+  .web-magnet-note{flex-wrap:wrap;gap:1px}
+}

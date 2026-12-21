@@ -1,0 +1,50 @@
+#openPlaylists{position:relative;color:#d8dafe;background:#24243b;border:1px solid #49496c;padding:7px 11px;font-size:14px;gap:7px}
+#openPlaylists:hover{background:#303152;border-color:#9392dc}
+#mixPage.is-library .mix-bar{padding-inline:clamp(14px,2vw,44px);gap:clamp(6px,.7vw,14px)}
+#playlistTools,#playlistTools>div,.playlist-tab{display:flex;align-items:center;flex:none;gap:2px}
+#playlistTools{gap:8px}
+#playlistTools>div{border:1px solid #425263;border-radius:9px;padding:3px;background:#091421}
+#playlistTools button{font-size:13px;padding:6px 10px;color:#c3d2e3;border-radius:6px}
+#playlistTools button[aria-pressed=true]{color:#89ecd6;background:#1b3d3f}
+#playlistTools #playlistOrder{width:97px;height:35px;padding:6px 4px;font-size:13px}
+#mixPage.is-library .mix-categories{border-inline:1px solid #b1d8ea24;padding-inline:6px}
+#mixPage.is-library #mixChannels{gap:7px}
+.playlist-tab{border-radius:9px;background:#ffffff08;border:1px solid #435261;gap:0}
+.playlist-tab:has(.playlist-name[aria-pressed=true]){background:#193a3f;border-color:#5fc9bf}
+#mixChannels .playlist-name{display:flex;align-items:center;min-width:0;gap:7px;box-shadow:none;background:none;padding:7px 6px 7px 11px}
+#mixChannels .playlist-name .playlist-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:clamp(98px,13vw,280px)}
+.playlist-name small{font:600 11px/17px "Segoe UI",sans-serif;color:#b7d2dc;background:#0a16226e;min-width:20px;border-radius:5px;padding-inline:4px}
+.playlist-tab .playlist-star{display:grid;place-content:center;width:31px;height:32px;padding:6px;color:#a6bac8}
+.playlist-tab .playlist-star[aria-pressed=true] svg{fill:#ffda7e;color:#ffda7e}
+#mixPage.is-library #mixChannelTitle{max-width:60vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#mixPage.is-library #mixNotice:has(strong){flex-direction:column;background:radial-gradient(ellipse at top,#213a45,#111c28);text-align:center}
+#mixPage.is-library #mixNotice>svg:first-child{width:36px;height:36px}
+#mixPage.is-library #mixNotice strong{font-size:20px}
+#mixPage.is-library #mixNotice p{font-size:13px;color:#b5c8d5}
+#mixPage.is-library #mixNotice .primary{color:#0b2927}
+#mixPage.is-library #mixNotice .primary:hover{background-color:#89eed5;color:#0b2927}
+#mixPage.is-library #mixMain:has(#mixNotice:not([hidden])){max-height:100cqh;overflow-y:auto}
+#mixPage.is-library #mixMain:has(#mixNotice:not([hidden])) #mixNotice{aspect-ratio:auto;min-height:min(42cqh,365px)}
+#mixPage.is-library #mixNotice:has(strong){min-height:280px}
+#mixPage.is-library #mixStage:not(:has(.mix-cover)) :is(.mix-skip,.mix-rail,.mix-caption,#mixUpNext){display:none}
+#mixPage.is-library .mix-cover{content-visibility:auto}
+@media(max-width:1270px){
+ #mixPage.is-library .mix-bar{flex-wrap:wrap;padding-block:8px;gap:6px 9px}
+ #mixPage.is-library .mix-categories{order:2;flex:1 1 100%;border:none;padding:0}
+ #mixPage.is-library #mixPolicy{margin-left:auto}
+ #mixPage.is-library .mix-bar h1 {margin-right:0}
+}
+@media(max-width:1000px){
+ #mixPage.is-library .mix-bar{gap:5px}
+ #mixPage.is-library .mix-bar>button{padding-inline:6px}
+ #mixPage.is-library #playlistTools{gap:4px}
+ #mixPage.is-library #playlistTools button{padding-inline:7px}
+}
+@media(max-height:710px) and (max-width:1270px){
+ #mixPage.is-library:not(.compact) #mixMain{min-width:min(408px,60vw)}
+ #mixPage.is-library:not(.compact) #webViewport{height:calc((max(min(408px,60vw),min(64vw,(100cqh - 208px)*1.7778)) - 2px)*.5625 - 40px)!important}
+}
+
+.is-library .mix-fallback{background:radial-gradient(115% 110% at 84% 8%,hsl(calc(var(--cover-hue) + 26) 48% 49% / .7),transparent 70%),linear-gradient(153deg,hsl(var(--cover-hue) 44% 32%),#101927);color:#f2fffeab;padding-bottom:24px}
+.is-library .mix-fallback svg{width:21%;height:auto;max-height:52%;filter:drop-shadow(0 1px 4px #0003)}
+#mixPage.compact.is-library .mix-cover:not(:has(img)) .mix-cover-name{display:block;font-size:11px;text-align:center}

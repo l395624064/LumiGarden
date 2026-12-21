@@ -1,0 +1,102 @@
+/* Let the number of columns follow the library's available width, including
+   its scrollbar. Cards remain in reading order for sorting and keyboard use. */
+#sites{
+  container:library / inline-size;
+  scrollbar-gutter:stable;
+  scroll-padding-block:76px 12px;
+}
+#sites>.content{
+  width:100%;
+  padding:clamp(16px,3vh,40px) clamp(16px,2.1cqw,56px) 36px;
+}
+#sites .content>.row:first-child{flex-wrap:wrap;gap:8px}
+#sites .content>.row:first-child h1{font-size:clamp(21px,1.7cqw,27px)}
+#sites #sitePresets{max-width:min(200px,100%)}
+#sites .content>.hint{margin:6px 0 18px}
+#sites .group-tools{
+  display:grid;
+  grid-template-columns:clamp(155px,16cqw,270px) auto auto auto minmax(140px,1fr) auto;
+  align-items:center;
+  gap:8px;
+  position:sticky;top:0;z-index:5;
+  padding:10px 12px;
+  margin-bottom:14px;
+  border-radius:11px;
+  background:var(--surface);
+  border:1px solid var(--line);
+}
+#sites #siteGroupFilter{width:100%;min-width:0;max-width:none}
+#sites #groupCounts{white-space:nowrap;padding-inline:6px;font-variant-numeric:tabular-nums}
+#sites #moveGroupName{width:min(100%,clamp(175px,17cqw,290px));justify-self:end}
+#sites .group-tools :is(button,select,input){height:36px;padding-block:5px}
+#sites #moveGroup{color:var(--accent);background:var(--deep)}
+#sites #moveGroup:enabled:hover{background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+#siteList{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(350px,14.5cqw,425px)),1fr));
+  gap:clamp(10px,.65cqw,18px);
+}
+#siteList>.hint{grid-column:1/-1;text-align:center;padding:36px 0}
+#sites #siteList .site{
+  display:grid;
+  grid-template-columns:auto auto minmax(0,1fr);
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  padding:12px 14px 10px;
+  margin:0;
+  border-radius:12px;
+  container:site-card / inline-size;
+}
+#siteList .site:focus-within,#siteList .site:hover{
+  border-color:color-mix(in srgb,var(--accent) 40%,var(--line));
+}
+#siteList .site>input{width:17px;height:17px}
+#siteList .initial{width:40px;height:40px;border-radius:10px;font-size:18px}
+#siteList .site-info .site-login-heading{flex-wrap:nowrap;gap:7px;min-height:24px}
+#siteList .site-info :is(strong,small,.hint){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#siteList .site-info strong{font-size:15px;line-height:24px}
+#siteList .site-login-state{flex:none;min-height:24px}
+#siteList .site-group-label{flex:none;max-width:26%;margin-left:auto}
+#siteList .site-info .hint{margin:2px 0 0;font-size:13px;line-height:20px}
+#siteList .site-info small{font-size:12px;line-height:19px}
+#siteList .site-actions{
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:flex-start;
+  border-top:1px solid var(--line);
+  gap:clamp(3px,1.5cqw,9px);
+  padding-top:8px;
+}
+#siteList .site-actions button{
+  font-size:13px;
+  min-height:32px;
+  min-width:31px;
+  padding:4px clamp(7px,2.5cqw,15px);
+}
+#siteList .site-actions button:nth-child(-n+3){width:32px;padding:4px;margin:0}
+#siteList .site-actions .site-private{margin-right:auto}
+#siteList .site-actions .site-login-open{padding-inline:clamp(9px,3.2cqw,18px)}
+#siteList .site-actions .danger:enabled:hover{background:#f69f9f16}
+@container library (max-width:820px){
+  #sites .group-tools{grid-template-columns:minmax(0,1fr) auto auto auto;position:static}
+  #sites #moveGroupName{grid-column:1/4;width:100%;margin:0}
+  #sites .content>.row:first-child button{padding-inline:10px}
+}
+@container library (max-width:620px){
+  #sites .content>.row:first-child h1{width:100%}
+  #sites .content>.row:first-child{gap:5px}
+  #sites .content>.row:first-child :is(button,select){font-size:13px;padding-inline:7px}
+  #sites .group-tools{grid-template-columns:minmax(0,1fr) auto;gap:7px}
+  #sites #moveGroupName{grid-column:auto}
+}
+@container site-card (max-width:300px){
+  #siteList .site-actions button{padding-inline:5px;min-width:27px}
+  #siteList .site-actions button:nth-child(-n+3){width:28px}
+  #siteList .site-info .site-login-heading{flex-wrap:wrap}
+  #siteList .site-info strong{max-width:100%}
+  #siteList .site-group-label{max-width:48%;margin:0}
+}
+

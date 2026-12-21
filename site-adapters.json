@@ -1,0 +1,106 @@
+{
+  "format": "lumigarden-adapters-v2",
+  "trust": [
+    {
+      "item": "site-b12964d8c1b1053a827a9c6ebe8931c7",
+      "versions": [
+        "7293224defde8ed1710581df0b348da13926b45f3b6c1fdcceeaa86662969868"
+      ],
+      "hosts": [
+        "7e4960449d46a0b63df9fafa0619ded0f210b927e5991475342f0cf245accecc",
+        "e6b80c277fa2e52ef07062ee2bdc30789049a04fd69eb5f33076db129e418291",
+        "294c3b59adb67a2981102fa64652d72f9102922c16305fc2a10e5e96633f6606"
+      ],
+      "login": [
+        "0d5466bc64031c4c37bdc71888fe68e78bc74ac767118b5aa91c1682c52db567"
+      ]
+    },
+    {
+      "item": "site-73a07da77595dfbdd4d18f9545a7e644",
+      "versions": [
+        "bdf23d2a5dd6b9b3c605530f68d1d1c9c4dec9c1abc9c789856e5593d445a670"
+      ],
+      "hosts": [
+        "b183fabe68f4b18808b77a23b37fd6f6d956cbbb97d71d8c248f109480a1d175",
+        "3a22aba7746e844c87298e37810b79e85fba5e16283b2e5545bf30258a79a7b1"
+      ],
+      "login": [
+        "c1fc12ae01cf6e48a83bd05f562dd702d87ff641f842940aef5a1347dfd7ca95"
+      ]
+    },
+    {
+      "item": "site-bbf02e320e2ef1e1dd52561df91d6362",
+      "versions": [
+        "c29b3beab152732914407cad4bc62da016da3636aaf44f34c100539c4e4070e7"
+      ],
+      "hosts": [
+        "87fbf6860fe3729d1036bc9841eae86a71b6b86f00985f6f163fb3aa1ffd3984",
+        "a3c4cc19cc5c8a82ad15f470e9a43d8dd9cb7fe753ca1ab41cc52a7255fd357e",
+        "b1772b9ac4560b400febeb0f26dd0e62721e4ebf098e60d634b0ffb80a8c260f"
+      ],
+      "login": [
+        "ebad23243b21d2e326321f308cd03f4a75ac63e961b6b4b5492f65edd00021a9",
+        "b1772b9ac4560b400febeb0f26dd0e62721e4ebf098e60d634b0ffb80a8c260f"
+      ]
+    },
+    {
+      "item": "site-f6be306a0a0c364d1e27df8666a505ee",
+      "versions": [
+        "39352f1e8362ebaf6b503b416951470138d6961ca0fbd911ad1b1a8c90fa0cff"
+      ],
+      "hosts": [
+        "318591cc34c076cdefd62df3732649a8a879b8f513a5e05565cd9c5520510b72"
+      ],
+      "login": []
+    },
+    {
+      "item": "site-0807af814c8ae5cfeab6d28ec50c3a62",
+      "versions": [
+        "a063ffcd2863c10bdb9130bbcb5b72dc10baa0d7bd72c63ee61941dc19ec68d1"
+      ],
+      "hosts": [
+        "3fdc721a979ad28afe09256b34ff86149547e741e909c594d634c762f9149c9b",
+        "3f156c1944ab0e1a4421b12a82a3ad37453968ef5b98fc7d6fe8105e6867d6e7"
+      ],
+      "login": []
+    },
+    {
+      "item": "site-a62d3a6f932fc15ffd1d3d29ce880a0d",
+      "versions": [
+        "6b4d4b139c0ddbbc553d458a03db7f6ef434db724f4cc4415ce0fcb38e132c65"
+      ],
+      "hosts": [
+        "a8b84e7c82149693ced8db2b6f0e272acbe27fed24fd397a90ffd85390185909",
+        "756c7f9064b2475edfa541655786264f9e8ebd6c99499b6466cdfe6625c9ea2e",
+        "13be9d1cff7954a9fdf826849defb632530e0b0c798c1c260d699b7d1bb76a10",
+        "7dab328cb62aeb69b4b36e21631aaa67fc11bd8c7bfdffba43a2e3f7aba14399",
+        "4aa05e6d8776f2fc54483f493272cafe4dc8658119f88c3999d7f2d506f5ef91"
+      ],
+      "login": [
+        "4aa05e6d8776f2fc54483f493272cafe4dc8658119f88c3999d7f2d506f5ef91",
+        "c1faeebd0a147772782cbfe8453271b62e6b6ad245107660f7041f53a2e4a6b6",
+        "00714b281d82153a0c411551cc6a8f41b62db96634d7be6772ee673e45908f55",
+        "7dab328cb62aeb69b4b36e21631aaa67fc11bd8c7bfdffba43a2e3f7aba14399"
+      ]
+    }
+  ],
+  "shares": [],
+  "services": {
+    "archive": {
+      "digest": "2a08723a1d65d59ce64ba84ce93b61b82762a1bc4d23f4229cc5875d85fa7d27"
+    },
+    "board": {
+      "name": "豆瓣电影",
+      "label": "豆瓣热榜",
+      "prefix": "douban-",
+      "filters": [],
+      "collections": []
+    },
+    "transfer": {
+      "hosts": []
+    },
+    "peertube": {
+      "origins": []
+    }
+  }
+}

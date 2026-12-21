@@ -1,0 +1,49 @@
+.fault-offer{color:#ffc277;background:#453426;display:inline-flex;width:fit-content;align-items:center;gap:5px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.fault-offer:hover{background:#614329;color:#ffda9e}
+#faultDialog[open]{width:min(540px,92vw);overflow:auto}
+#faultDialog .row{justify-content:flex-end;flex-wrap:wrap}
+#faultDialog [role=status]:empty{display:none}
+#faultDialog pre{background:#10161c;padding:13px;border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;margin:0}
+#faultDialog [role=status]{color:var(--accent);overflow-wrap:anywhere;user-select:text}
+#warningDialog .warning-footer{flex-wrap:wrap}
+#warningDialog .result-verify{color:var(--accent);border:1px solid currentColor;border-radius:6px;padding:4px 10px;margin-top:5px;font-size:13px}
+#bar #officialWebsite{padding:0;color:var(--text);text-align:left}
+#bar #officialWebsite small{letter-spacing:.015em;font-size:12px;text-transform:none}
+#bar #officialWebsite:hover small{text-decoration:underline}
+#roomHeader,.results>.row,#sites .content>.row{flex-wrap:wrap}
+#roomHeader>button{padding:8px 11px}
+#bar #officialWebsite:hover{background:none}
+@media(max-width:1030px){#bar #officialWebsite{gap:5px}#bar #officialWebsite img{width:30px;height:30px}#bar #officialWebsite small{font-size:11px}#bar #utilities{gap:0;margin-left:4px}#bar #utilities button,#bar #core button{padding-inline:4px}}
+.asset-credits{background:color-mix(in srgb,var(--accent) 5%,var(--deep));border:1px solid var(--line);border-radius:10px;margin:6px 0;min-width:0;overflow-wrap:anywhere}
+.asset-credits summary{cursor:pointer;padding:9px 12px;font-size:13px;color:var(--accent)}
+.asset-credits summary b{background:#62dec21c;padding:2px 7px;border-radius:5px;margin-right:10px;font-weight:550}
+.asset-credits summary span{color:var(--text)}
+.asset-credits dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;font-size:13px;line-height:1.6;margin:0;padding:7px 16px;border-top:1px solid var(--line)}
+.asset-credits dd{margin:0;white-space:pre-wrap;user-select:text}
+.asset-credits dt,.asset-credits small{color:var(--sub)}
+.asset-credits small{display:block;padding:2px 16px 10px;font-size:12px}
+dialog.exchange[open]{display:flex;flex-direction:column;gap:14px;max-height:min(86vh,800px);width:min(730px,94vw);padding:22px;overflow:hidden}
+.exchange>*,.exchange-entry{min-width:0}
+.exchange-list{overflow:auto;min-height:0;scrollbar-gutter:stable;overscroll-behavior:contain}
+.exchange-entry{display:flex;align-items:center;gap:13px;border-bottom:1px solid var(--line);padding:12px 8px}
+label.exchange-entry:hover{background:var(--soft);cursor:pointer}
+.exchange-entry input{flex-shrink:0}
+.exchange-entry img{width:116px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.exchange-item{display:grid;flex:1;gap:4px;min-width:0;overflow-wrap:anywhere}
+.exchange-list>.exchange-item{padding:12px;color:#ffb693;background:#51211b38}
+.exchange-item small{color:var(--sub);font-size:12px}
+.exchange .row>span{margin-right:auto;overflow-wrap:anywhere}
+.exchange .row{flex-wrap:wrap}
+.exchange .row input{flex:1}
+.exchange-tag{font-size:12px;color:var(--accent);background:var(--deep);border-radius:6px;padding:4px 9px}
+.exchange-tag[data-kind=conflict]{color:#ffbc86;background:#462f24}
+.exchange-tag[data-kind=same]{color:#b9ccdd;background:#2d3a47}
+#creditPanel{overflow:auto;padding:3px 6px 12px 0;min-height:0}
+#creditPanel .row button{color:var(--accent)}
+.credit-cards{margin:14px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px}
+.credit-cards section{background:var(--soft);padding:14px 8px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.credit-cards img{display:block;width:min(100%,202px);height:184px;object-fit:contain;border-radius:7px;background:white}
+.credit-cards button{padding:5px 14px}
+.credit-list{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+@media(max-width:1000px){#bar #core button svg{display:none}#bar #core button i{display:none}}
+@media(max-width:700px){#galleryDialog .exchange-entry img{display:none}}

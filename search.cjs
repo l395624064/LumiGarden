@@ -1,0 +1,1146 @@
+'use strict';
+const { setTimeout: sleep } = require('node:timers/promises');
+const { inspectPage,findSearchEntry,advertisedSearch,submitSearch,advanceOfficialPage,revealPlayer,actionPagination } = require('./crawler.cjs');
+const {platformConfig,pageContext,officialSite,withinSite,searchPage}=require('./platforms.cjs');
+const diagnostics=require('./ui/report.js');
+const { web,requestUrl,streamList,collect,merge,magnetId,prioritize,matches,pageKey } = require('./library.cjs');
+
+const {episodeOf}=require('./watch.cjs');
+const oneShotPageLimit=60;
+const hasResource=item=>item.torrents?.length||item.contentTypes?.some(v=>v==='小说'||v==='漫画')||item.streams?.length||item.shares?.length||item.magnets?.some(m=>magnetId(m.uri));
+class AccessError extends Error {}
+const loginMessage='请先在内置浏览器中登录该网站，再重新搜索';
+const loginError=()=>Object.assign(new AccessError(loginMessage),{loginRequired:true});
+
+// Only check visible login prompts, not ordinary login links or hidden dialogs.
+function loginPage(){
+  const title=[document.title,document.querySelector('h1,[role=heading]')?.textContent]
+    .map(v=>String(v||'').trim().slice(0,120));
+  const gate=title.some(v=>/^(?:(?:请|請|用户|用戶|会员|會員|账户|账号|帳號|请先|請先)?(?:登录|登入|登錄)|(?:please\s+)?(?:log\s*in|sign\s*in)\b|ログイン)/i.test(v));
+  const loginUrl=/(?:^|\/)(?:login|signin|log-in|sign-in)(?:[./]|$)/i.test(location.pathname);
+  const visible=el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';
+  const passwords=[...document.querySelectorAll('input[type=password]')].filter(visible);
+  for(const input of passwords){
+    const dialog=input.closest?.('dialog[open],[role=dialog],[aria-modal=true],.modal.show,.login-modal');
+    if(!dialog||!visible(dialog)||input.autocomplete==='new-password')continue;
+    const heading=dialog.querySelector('h1,h2,h3,[role=heading],.modal-title')?.textContent||dialog.innerText?.split('\n')[0]||'';
+    if(/^(?:(?:请先|請先|账号|账户|用户|会员)?(?:登录|登入|登錄)|(?:please\s+)?(?:sign|log)\s*in\b)/i.test(heading.trim()))return true;
+  }
+  const password=passwords.length;
+  if(((gate || loginUrl) && password) || (gate && loginUrl))return true;
+  const text=(document.body?.innerText||'').trim().slice(0,250);
+  return /^(?:请先登录|請先登[入錄]|登录后(?:查看|访问|才能)|請登入後|you must (?:sign|log) in|please (?:log|sign) in to (?:continue|view|access))/i.test(text);
+}
+const gone=err=>[404,410].includes(err.status)||/\bHTTP\s+(404|410)\b/i.test(err.message);
+
+function preferPlayer(item,extra){
+  // Don't let a full list of preview pictures consume the real gallery budget.
+  if(extra.images?.length)item.images=[...new Set([...extra.images,...item.images])]
+    .filter(u=>u&&u!==item.cover&&u!==item.thumbnails?.[item.cover]).slice(0,80);
+  if(extra.streams?.length&&!item.streams.some(s=>/第\s*\d+\s*[集话話期回]|\b(?:ep|episode)\.?\s*\d+\b/i.test(s.name)))
+    item.streams=streamList([...extra.streams,...item.streams]);
+}
+
+async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,cursor,retrySite,resumeSite,attempts=1,retryMs=900,workers=3,pageInterval=0}) {
+  if(opts.recent)opts={...opts,keyword:'',priority:'recent'};
+  const taskFor=(site,p)=>({site,p,seen:new Set(),visited:new Set(),
+    url:requestUrl(site,p,opts.keyword,opts.recent),pending:[],rows:[],emptyPages:0});
+  const fresh=sites.filter(s=>s.enabled && (!opts.site||s.id===opts.site))
+    .flatMap(site=>site.profiles.filter(p=>p.enabled).map(p=>taskFor(site,p)));
+  const prior=cursor?.tasks||[];
+  const previous=prior.find(t=>t.site.id===retrySite);
+  const replacement=retrySite?fresh.filter(t=>t.site.id===retrySite):[];
+  const tasks=retrySite?prior.flatMap(t=>t.site.id!==retrySite?[t]:t===previous?replacement:[]):cursor?.tasks||fresh;
+  if (!tasks.length) throw Error('请先启用网站和至少一个采集方案');
+  const backups=new Map();
+  for(const t of replacement){
+    const old=prior.find(r=>r.site.id===retrySite&&r.site.url===t.site.url&&
+      !!r.site.private===!!t.site.private&&JSON.stringify(r.p)===JSON.stringify(t.p));
+    if(old?.rows.length)backups.set(t,old);
+  }
+  const initialStatus=({site,p,url})=>({site:site.name,name:p.name,pages:0,read:0,errors:0,message:'排队中',
+    siteId:site.id,origin:diagnostics.address(url||site.url),...(site.private&&{private:true}),
+    ...(!opts.recent&&searchPage(url,opts.keyword)&&{searchUrl:url})});
+  const statuses=tasks.map(t=>cursor?.statuses?.[prior.indexOf(t)]||initialStatus(t));
+  const concurrency=Math.max(1,Math.min(3,workers));
+  // Search URLs can differ yet lead to the same detail. Only share reads
+  // between equivalent parsers, and only for the lifetime of this search.
+  const parsers=new Map();
+  for(const task of tasks){
+    const {site,p}=task;
+    const key=JSON.stringify([new URL(site.url).origin,[...p.templates].sort(),p.selectors,p.wait,p.include,p.exclude]);
+    const peer=parsers.get(key);
+    if(peer)task.cache=peer.cache??=new Map();
+    else parsers.set(key,task);
+  }
+  let scheduled, serial=cursor?.scanned||0;
+  const perSite=opts.limitScope==='site';
+  const groups=new Map();
+  tasks.forEach((task,n)=>{
+    const key=perSite?task.site:null;
+    if(!groups.has(key))groups.set(key,[]);
+    // A rail filter advances its own profiles only. Leave the others' pending
+    // rows and continuation flags intact for when the filter is cleared.
+    const eligible=retrySite?task.site.id===retrySite:!cursor?.tasks||task.resume&&(!resumeSite||task.site.id===resumeSite);
+    if(eligible)groups.get(key).push(n);
+  });
+  // The scan budget is enforced before fetching details. Don't truncate the
+  // merged feed to the size of a single site or a single continuation.
+  const batch={...opts,max:serial+opts.max*groups.size};
+  // Ties keep the configured site order, not the order HTTP responses happened to arrive.
+  const rows=()=>tasks.flatMap(t=>t.rows);
+  // The page allowance survives scheduler rounds, but is renewed on continuation.
+  const pageBatch=cursor?Math.min(10,Math.max(1,Math.trunc(opts.pageBatch)||3)):oneShotPageLimit;
+  const deferred=new Set();
+  tasks.forEach((t,n)=>{t.batchEnd=statuses[n].pages+pageBatch;});
+  // Keep batches already seen in the waterfall above new results. In
+  // particular, an earlier site in the queue may resume after a later one.
+  const priorOrder=new Map((cursor?.order||[]).map((id,index)=>[id,index]));
+  const state=(final=false)=>{
+    const items=collect(!final&&backups.size?tasks.flatMap(t=>(backups.get(t)||t).rows):rows(),batch,!final);
+    if(priorOrder.size)items.sort((a,b)=>(priorOrder.get(a.id)??priorOrder.size)-(priorOrder.get(b.id)??priorOrder.size));
+    const perProfile=statuses.map((s,n)=>{
+      if(!final&&tasks[n].trying)s={...s,errors:0,warnings:[],lastError:'',message:tasks[n].trying>1?'第 '+tasks[n].trying+' 次尝试 · '+s.message:s.message};
+      const list=tasks[n].rows;
+      return {...s,online:list.filter(r=>r.streams?.length).length,
+        magnets:new Set(list.flatMap(r=>r.magnets.map(m=>magnetId(m.uri))).filter(Boolean)).size,
+        torrents:new Set(list.flatMap(r=>r.torrents||[])).size};
+    });
+    return {items,statuses:perProfile,scanned:tasks.reduce((n,t)=>n+t.seen.size,0),final};
+  };
+  const notify=()=>{
+    if(!scheduled) scheduled=setTimeout(()=>{scheduled=null;if(!signal.aborted)update(state());},220);
+  };
+  async function scan(task,status,limit) {
+    const {site,p,seen,visited}=task;
+    const origin=new URL(site.url).origin;
+    const platform=officialSite(origin);
+    const check=url=>withinSite(origin,url);
+    let url=task.url;
+    task.resume=false;
+    const views=[];
+    const config=platformConfig(platform);
+    const identity=url=>{
+      if(!config?.keepQuery||!config.scrollResults)return pageKey(url);
+      const work=new URL(url);
+      return config.workHosts.includes(work.hostname)&&new RegExp(config.work,config.workFlags).test(work.pathname)
+        ?work.origin+work.pathname.replace(/\/$/,''):pageKey(url);
+    };
+    const cardKeys=record=>record.items.map(row=>identity(row.url)).join('\n');
+    let previousCards='',renderedPage=0,attemptUrl=url,phase='站内检索',retries=0;
+    // Replay only an explicitly safe list GET within the attempt budget.
+    async function checkList(browser){
+      const maxRetries=Math.max(1,Math.min(3,attempts)-1);
+      while(true){
+        try{browser.checkResponse?.();return;}
+        catch(err){
+          if(![502,503,504].includes(err.status))throw err;
+          const plan=retries<maxRetries&&await browser.retryPlan?.();
+          if(!plan){
+            if(retries)err.message+='（已重试 '+retries+' 次）';
+            throw err;
+          }
+          status.message=phase+'暂时不可用，稍后第 '+(++retries)+' 次重试';notify();
+          await sleep(plan.delay,null,{signal});
+          if(browser.url()!==plan.url)throw err;
+          attemptUrl=plan.url;
+          await browser.load(plan.url);
+        }
+      }
+    }
+    const api=p.templates.find(t=>t==='archive'||t==='peertube');
+    function checkResources(item){
+      if(!hasResource(item)&&!item.warnings?.length)
+        diagnostics.record(status,item,'资源识别',item.accessNote||'条目中未识别到可用资源',item.url);
+    }
+    function noteVerification(err,address){
+      if(err.ageOrigin===origin)status.ageOrigin=origin;
+      if(api||!(err.ageOrigin||err.status===403||/验证|需用户选择|请在原站操作|captcha|HTTP 403/i.test(err.message)))return;
+      const candidate=diagnostics.address(err.pageUrl||address);
+      // Persist neither search parameters nor a credential-bearing redirect.
+      if(candidate&&check(candidate)&&!candidate.includes('…')&&!/\/(?:logout|signout|delete|remove)(?:[./_-]|$)/i.test(new URL(candidate).pathname))
+        status.verifyUrl=status.searchUrl&&diagnostics.address(status.searchUrl)===candidate?status.searchUrl:candidate;
+      else status.verifyUrl=new URL(site.url).origin+'/';
+    }
+    function needsLogin(expired=false){
+      if(api)return;
+      status.loginSiteId=site.id;
+      if(expired)status.loginRequired=true;
+    }
+    const page=i=>views[i] ||= makePage(origin,signal,api);
+    try {
+      while (task.pending.length || url) {
+        signal.throwIfAborted();
+        if(!task.pending.length&&status.pages>=task.batchEnd){
+          if(cursor){task.resume=true;deferred.add(task);}
+          break;
+        }
+        if(seen.size>=limit){task.resume=true;break;}
+        async function settleContent(tab,kind,ms){
+          if(platform||ms!==1000||!tab.readySoon||p.selectors?.card||p.selectors?.link||
+              kind==='input'&&p.templates.includes('catalog'))return sleep(ms,null,{signal});
+          const start=Date.now();
+          await sleep(100,null,{signal});
+          try{if(await tab.readySoon(kind))return;}
+          catch{signal.throwIfAborted();} // Normal inspection still checks all gates.
+          await sleep(Math.max(0,ms-(Date.now()-start)),null,{signal});
+        }
+        const read=async (tab,mode,address,parent,offset=0)=>{
+          if(api){
+            const adapter=api==='archive'?require('./archive.cjs').readArchive:require('./peertube.cjs').readPeerTube;
+            return adapter({origin,mode,url:address,keyword:opts.keyword,recent:!!opts.recent,signal,profile:p,fetchJSON:tab.fetchJSON});
+          }
+          tab.checkResponse?.();
+          const options={...p,mode,keyword:opts.keyword,recent:!!opts.recent,parent};
+          const inspect=()=>tab.call(inspectPage,options,{deferCovers:mode==='list'});
+          let record;
+          const early=!platform&&mode!=='list'&&p.wait===1000;
+          if(early){
+            // Probe already rendered media before waiting the default full second.
+            // Incomplete, locked or still hydrating pages keep the original wait.
+            const started=Date.now();
+            await sleep(140,null,{signal});
+            try{
+              const initial=await inspect();
+              const row=initial?.items?.[0];
+              if(!initial?.blocked&&!row?.accessNote&&!row?.needsLogin&&
+                 (row?.magnets?.some(m=>magnetId(m.uri))||row?.streams?.some(s=>s.type==='video'||s.type==='hls')||
+                  row?.streams?.some(s=>s.type==='page')&&await tab.readySoon?.('player')))record=initial;
+            }catch(err){if(err instanceof AccessError&&!err.loginRequired)throw err;signal.throwIfAborted();}
+            if(!record)await sleep(Math.max(0,p.wait-(Date.now()-started)),null,{signal});
+          }else if(p.wait)await settleContent(tab,mode,p.wait);
+          try{record??=await inspect();}
+          catch(err){
+            if(!err.loginRequired)throw err;
+            // Client-side sites often restore a session after the first paint.
+          }
+          if(record?.searchClosed&&!record.blocked)return record;
+          const result=record?.items[0];
+          const loginPrompt=/登录|登入/.test(record?.blocked||'')&&!/验证|限制/.test(record.blocked);
+          const needsRetry=mode==='list'?!result:mode==='detail'&&
+            !result?.magnets?.length&&!result?.shares?.length&&!result?.streams?.length&&!result?.related?.length&&!result?.accessNote;
+          if(!record||loginPrompt||result?.needsLogin||(!record.blocked&&needsRetry)){
+            await sleep(Math.max(800,p.wait),null,{signal});
+            record=await inspect();
+          }
+          // Results may be mounted separately from the search box. Give a
+          // busy client-rendered page one last bounded wait, never resubmit.
+          if(mode==='list'&&(!platform||!opts.recent||p.mixShelf)&&!record.blocked&&!record.searchClosed&&!record.items.length&&
+             await tab.waitForMount?.(platform?'official':'results'))record=await inspect();
+          if(platform&&!opts.recent&&mode==='list'&&!record.blocked&&!record.searchClosed&&!record.items.length&&
+              !p.selectors?.card&&!p.selectors?.link&&searchPage(tab.url(),opts.keyword)&&tab.posters){
+            const rows=await tab.posters(opts.keyword,Math.min(8,limit-seen.size),offset);
+            // A poster can mount a login dialog or finish hydrating into regular links.
+            if(!rows.length&&!offset&&searchPage(tab.url(),opts.keyword))record=await inspect();
+            else record.items=rows;
+            if(rows.length&&rows.nextOffset>offset)record.posterOffset=rows.nextOffset;
+          }
+          if(!platform&&!record.blocked&&mode==='list'&&!record.next&&record.items.length&&tab.pager){
+            const nav=await tab.pager();
+            if(nav)Object.assign(record,nav);
+          }
+          const first=record.items[0];
+          if(!platform&&!record.blocked&&mode!=='list'&&first&&!first.accessNote&&!first.needsLogin&&
+              !first.related?.length&&!first.streams?.some(s=>s.type!=='page'||s.url!==tab.url())&&
+              p.templates.includes('online')&&await tab.reveal?.()){
+            // One in-page transition only. A redirect or fresh access prompt
+            // must pass the same response and visibility checks again.
+            await sleep(p.wait,null,{signal});
+            const next=await inspect();
+            if(next.blocked||next.items[0]?.accessNote)record=next;
+            else if(next.items[0]){
+              const target=next.items[0];
+              if(target.streams?.length||target.related?.length){
+                merge(first,target);
+                first.related=target.related||[];
+                preferPlayer(first,target);
+              }
+            }
+          }
+          if(/登录|登入/.test(record.blocked||'')&&!/验证|限制/.test(record.blocked))throw loginError();
+          if(record.blocked) throw new AccessError(record.blocked);
+          if(record.items.some(row=>row.needsLogin))needsLogin();
+          return record;
+        };
+        function entry(index,mode,address,item){
+          const parent=!api?{title:item.title,url:item.url}:undefined;
+          const load=async()=>{
+            const tab=page(index);
+            if(!api)await tab.load(address);
+            return (await read(tab,mode,address,parent)).items[0];
+          };
+          if(!task.cache)return load();
+          const key=JSON.stringify([mode,pageKey(address),parent?.title]);
+          if(!task.cache.has(key))task.cache.set(key,load());
+          return task.cache.get(key);
+        }
+        let completeCovers;
+        if(!task.pending.length){
+          if(!check(url)) throw Error('分页链接超出本站');
+          if(pageInterval&&task.lastListAt){
+            const left=task.lastListAt+pageInterval*1000-Date.now();
+            if(left>0){
+              status.message='等待下一页 · '+Math.ceil(left/1000)+' 秒';notify();
+              await sleep(left,null,{signal});
+            }
+          }
+          task.lastListAt=Date.now();
+          const action=task.nextAction;
+          const key=pageKey(url)+(action?'#result-page-'+action.page:'');
+          if(visited.has(key)){status.message='分页重复，已停止翻页';return;}
+          visited.add(key);
+          status.message='正在读取第 '+(++status.pages)+' 页';notify();
+          const browser=page(0);
+          let catalog,data;
+          const autoSearch=!opts.recent&&!api&&!platform&&!p.search&&status.pages===1;
+          phase=status.pages>1?'翻页':opts.recent?'最近更新':autoSearch?'网站首页':'站内检索';
+          attemptUrl=url;
+          if(!api&&(!action||!renderedPage)){
+            await browser.load(url,!!platform&&!opts.recent&&(!action||action.scroll||action.posters)&&searchPage(url,opts.keyword));
+            await checkList(browser);
+          }
+          if(autoSearch){
+            await settleContent(browser,'input',Math.max(350,p.wait));
+            let backup;
+            const submit=async()=>{
+              // Save the advertised route before a form navigation can discard
+              // the current document. Never synthesize a route from the host.
+              backup=await browser.searchAlternative?.(opts.keyword)||backup;
+              return browser.call(submitSearch,opts.keyword);
+            };
+            const recover=async()=>{
+              if(!backup||!web(backup)||new URL(backup).origin!==origin||
+                 visited.has(pageKey(backup))||pageKey(backup)===pageKey(browser.url()))return false;
+              phase='备用搜索入口';attemptUrl=backup;
+              visited.add(pageKey(backup));
+              await browser.load(backup);
+              await checkList(browser);
+              data=await read(browser,'list',backup);
+              return true;
+            };
+            if(p.templates.includes('catalog')){
+              const home=await browser.call(inspectPage,{...p,mode:'list',keyword:opts.keyword});
+              if(home.blocked)throw new AccessError(home.blocked);
+              catalog=home.items.filter(row=>matches(row,{keyword:opts.keyword,field:'title'}) ||
+                (!opts.field||opts.field==='all'||opts.field==='genre')&&row.tags?.includes(opts.keyword.trim()));
+            }
+            phase='搜索入口';
+            attemptUrl=browser.url();
+            let submitted=await submit();
+            // Permit one library landing page followed by an explicit search
+            // link. Never chain portal links or submit the same form twice.
+            for(let hop=0;!submitted&&hop<2;hop++){
+              const entry=await browser.call(findSearchEntry,{searchOnly:hop>0});
+              if(typeof entry!=='string'||!web(entry)||new URL(entry).origin!==origin||
+                 visited.has(pageKey(entry))||entry===browser.url())break;
+              visited.add(pageKey(entry));
+              attemptUrl=entry;
+              await browser.load(entry);
+              await checkList(browser);
+              await settleContent(browser,'input',Math.max(350,p.wait));
+              attemptUrl=browser.url();
+              submitted=await submit();
+            }
+            // Hydration can mount a search input or verification dialog late.
+            if(!submitted&&!catalog){
+              await sleep(600,null,{signal});
+              await browser.waitForMount?.('input');
+              submitted=await submit();
+            }
+            if(submitted){
+              phase='搜索结果页';
+              await browser.settled(true);
+              attemptUrl=browser.url();
+              try{await checkList(browser);}
+              catch(err){
+                // Some servers use 404 for a successful query with zero hits.
+                // Never replay the form or turn an explicit miss into a broken URL.
+                if(err.status===404&&await browser.emptySearchResult?.()){
+                  status.emptyQuery404=true;
+                  data={items:[],next:''};
+                }else if(!gone(err)||!backup||!await browser.safeMissingPage?.()||!await recover())throw err;
+              }
+              if(!data){
+                data=await read(browser,'list',attemptUrl);
+                if(!data.searchClosed&&!data.items.length&&!data.next)await recover();
+              }
+            }
+            else if(!await recover()){
+              if(catalog)data={items:[],next:''};
+              else throw Error('找不到搜索框，请设置搜索地址');
+            }
+          }
+          if(action?.posters){
+            // More posters in the already verified result grid. The offset
+            // identifies the next visible work, not a fabricated link.
+            data=await read(browser,'list',url,null,action.offset);
+          }else if(action?.scroll){
+            // An infinite feed often replaces older cards (virtualization).
+            // Replay the public list after a released batch, never a token or
+            // a private API cursor. Revalidate every result after scrolling.
+            if(!renderedPage){
+              const restored=await read(browser,'list',url);
+              previousCards=cardKeys(restored);renderedPage=1;
+            }
+            while(renderedPage<action.page){
+              signal.throwIfAborted();
+              if(!searchPage(browser.url(),opts.keyword)||!await browser.scrollResults(previousCards.split('\n').slice(-32))){
+                data={items:[],next:''};break;
+              }
+              data=await read(browser,'list',url);
+              const before=new Set(previousCards.split('\n'));
+              const changed=()=>data.items.some(row=>!before.has(identity(row.url)));
+              for(let poll=0;poll<3&&!changed();poll++){
+                await sleep(420,null,{signal});
+                data=await browser.call(inspectPage,{...p,mode:'list',keyword:opts.keyword,recent:false});
+                if(data.blocked){
+                  if(/登录|登入/.test(data.blocked)&&!/验证|限制/.test(data.blocked))throw loginError();
+                  throw new AccessError(data.blocked);
+                }
+              }
+              if(!changed()){data={items:[],next:''};break;}
+              previousCards=cardKeys(data);
+              renderedPage++;
+            }
+          }else if(action){
+            // Some search pages change a visible result list in place. Only replay
+            // pagination if a manual continuation released the original tab.
+            if(!renderedPage){
+              const restored=await read(browser,'list',url);
+              renderedPage=restored.currentPage;
+              previousCards=cardKeys(restored);
+            }
+            if(!renderedPage||renderedPage>action.page)throw Error('无法恢复原站分页');
+            while(renderedPage<action.page){
+              signal.throwIfAborted();
+              const target=renderedPage+1;
+              if(!(action.generic?await browser.pager(target):await browser.call(advanceOfficialPage,{page:target})))throw Error('原站下一页按钮不可用');
+              data=await read(browser,'list',url);
+              // Some pagers update the selected number before their cards.
+              const unchanged=()=>action.numeric&&(!data.items.length||cardKeys(data)===previousCards);
+              for(let poll=0;poll<2&&(data.currentPage!==target||unchanged());poll++){
+                await sleep(650,null,{signal});
+                data=await read(browser,'list',url);
+              }
+              if(data.currentPage!==target||unchanged())throw Error('原站分页未切换，已保留之前的结果');
+              previousCards=cardKeys(data);
+              renderedPage=target;
+            }
+          }
+          data??=await read(browser,'list',url);
+          if(data.searchClosed){
+            status.searchClosed=true;
+            if(!autoSearch)throw Error('原站已关闭站内搜索');
+            if(!catalog){
+              phase='首页标题匹配';
+              attemptUrl=site.url;
+              await browser.load(site.url);
+              await checkList(browser);
+              if(p.wait)await sleep(p.wait,null,{signal});
+              const home=await browser.call(inspectPage,{...p,mode:'list',keyword:opts.keyword});
+              if(home.blocked)throw new AccessError(home.blocked);
+              catalog=home.items.filter(row=>matches(row,{keyword:opts.keyword,field:'title'}));
+            }
+            if(!catalog.length)throw Error('原站已关闭搜索，首页未匹配到相关标题');
+            data={items:catalog,next:''};
+            task.fallback=true;
+          }
+          const scroll=!!(config?.scrollResults&&data.scrollable&&!data.next&&!data.nextAction&&!opts.recent&&
+            !p.selectors?.card&&!p.selectors?.link&&browser.scrollResults&&searchPage(browser.url(),opts.keyword));
+          renderedPage=scroll||data.posterOffset?status.pages:data.currentPage||0;
+          if(renderedPage)previousCards=cardKeys(data);
+          if(Number.isSafeInteger(data.totalPages)&&data.totalPages>0)status.totalPages=data.totalPages;
+          if(platform&&!api&&!opts.recent&&searchPage(url,opts.keyword)&&!searchPage(browser.url(),opts.keyword))
+            throw new AccessError('未进入搜索结果页，请在内置浏览器中检查登录或验证提示');
+          if(data.unchanged&&!catalog)throw Error('提交后搜索结果未更新，请检查搜索框或设置搜索地址');
+          if(catalog && !data.items.length){
+            task.fallback=true;
+            data.items=catalog;
+            data.next='';
+          }
+          if(!data.items.length&&!(api&&data.next)){
+            // A probe at the end of an infinite rail is not an extra page.
+            if(action?.scroll||action?.posters)status.pages--;
+            break;
+          }
+          task.listUrl=api?url:browser.url();
+          task.officialResults=!!platform && !opts.recent && searchPage(task.listUrl,opts.keyword);
+          visited.add(pageKey(task.listUrl));
+          task.pending=data.items.slice();
+          completeCovers=data.completeCovers;
+          prioritize(task.pending,opts);
+          task.nextAction=data.posterOffset?{page:renderedPage+1,posters:true,offset:data.posterOffset}:
+            scroll?{page:renderedPage+1,scroll:true}:
+            !platform&&data.nextAction?.generic&&data.nextAction.page===renderedPage+1?data.nextAction:
+            platformConfig(platform)?.numericPager&&renderedPage>0&&data.nextAction?.numeric&&data.nextAction.page===renderedPage+1?data.nextAction:
+            platformConfig(platform)?.actionPager&&renderedPage>0&&data.nextAction?.page===renderedPage+1&&
+            renderedPage<data.totalPages?{page:renderedPage+1}:null;
+          task.url=url=task.nextAction?task.listUrl:data.next;
+        }
+        const work=[],before=seen.size;
+        const previewRows=completeCovers?new Map():null;
+        while(task.pending.length && seen.size<limit) {
+          const raw=task.pending.shift();
+          if(!check(raw.url)) continue;
+          raw.streams=streamList(raw.streams);
+          const official=!!platform&&raw.official===platform&&raw.streams.some(s=>s.type==='page'&&s.url===raw.url);
+          const direct=official||api==='archive'||raw.url===task.listUrl;
+          const key=direct&&raw.magnets.length?magnetId(raw.magnets[0].uri)||raw.magnets[0].uri:
+            direct&&raw.shares?.length?raw.shares[0].url:
+            direct&&raw.torrents?.length?raw.torrents[0]:
+            direct&&raw.streams.length?'stream:'+(official?identity(raw.url):pageKey(raw.streams[0].url)):pageKey(raw.url);
+          if(seen.has(key)) continue;
+          if(acceptCandidate&&!acceptCandidate(raw,direct))continue;
+          seen.add(key);
+          const readRelated=direct&&!official&&!api&&raw.related?.some(check);
+          const item={...raw,sourcePage:status.pages,id:'r'+(++serial),sources:[{siteId:site.id,name:site.name,url:raw.url,...(site.private&&{private:true})}],done:direct&&!readRelated,
+            ...(direct&&!api&&{directRow:true}),...(official&&task.officialResults&&{searchHit:true})};
+          task.rows.push(item);
+          if(!raw.cover)previewRows?.set(raw,item);
+          if(!item.done)work.push({item,direct});
+          else {checkResources(item);status.read++;}
+        }
+        // Some sites manufacture a new cursor for the same last page.
+        if(seen.size>before)task.emptyPages=0;
+        else if(++task.emptyPages>=2){status.message='连续两页无新增，已停止翻页';return;}
+        status.message=work.length?'正在补全详情':'正在整理搜索结果';notify();
+        let i=0;
+        let blocked='';
+        async function details(index) {
+          while(i<work.length && !blocked) {
+            signal.throwIfAborted();
+            const {item,direct}=work[i++];
+            let failedUrl=item.url,stage='详情页';
+            try {
+              const related=new Map();
+              function follow(row,depth){
+                if(depth>2||row.accessNote)return;
+                for(const link of row.related||[]){
+                  if(!check(link))continue;
+                  const key=pageKey(link);
+                  if(key===pageKey(item.url)||visited.has(key)||seen.has(key)||related.has(key))continue;
+                  related.set(key,{link,depth});
+                }
+              }
+              follow(item,1);
+              if(!direct){
+                const d=await entry(index,'detail',item.url,item);
+                if(!d)throw Error('未识别到详情内容');
+                if(d.cover&&d.cover!==item.cover){
+                  if(item.cover)item.alternateCovers=[item.cover,...(item.alternateCovers||[])];
+                  item.cover=d.cover;
+                }
+                if(d.title && !d.accessNote&&d.title.length>item.title.length&&!p.templates.includes('online'))item.title=d.title;
+                if(d.accessNote&&typeof d.needsLogin==='boolean'){
+                  item.magnets=[];item.shares=[];item.streams=[];item.related=[];
+                  if(d.needsLogin)needsLogin();
+                }
+                merge(item,d);
+                preferPlayer(item,d);
+                follow(d,1);
+              }
+              if(!api && !item.accessNote && related.size){
+                notify();
+                // Breadth first. A matched resources list may point at its
+                // player, but never crawl open-ended chains or other films.
+                let remaining=3;
+                for(const [key,{link,depth}] of related){
+                  signal.throwIfAborted();
+                  if(visited.has(key))continue;
+                  if(!remaining--)break;
+                  visited.add(key);
+                  try{
+                    failedUrl=link;stage='关联资源页';
+                    const extra=await entry(index,'related',link,item);
+                    if(!extra)continue;
+                    if(extra.accessNote){
+                      // A sole, confirmed player can publish its restriction one
+                      // page later. Never let a gallery or unrelated link suppress
+                      // another source, or advertise a restricted preview.
+                      if(typeof extra.needsLogin==='boolean'&&item.streams.length===1&&
+                         item.streams[0].type==='page'&&pageKey(item.streams[0].url)===key&&
+                         !item.magnets.length&&!item.shares?.length&&!item.torrents?.length){
+                        item.streams=[];item.accessNote=extra.accessNote;item.needsLogin=extra.needsLogin;
+                        if(extra.needsLogin)needsLogin();
+                        break;
+                      }
+                      continue;
+                    }
+                    // A file discovered inside a numbered player can be called
+                    // just "HLS". Match the actual page we inspected, never the
+                    // first episode in the list or an unrelated detail page.
+                    const parent=item.streams.find(s=>s.type==='page'&&pageKey(s.url)===key);
+                    const episode=parent&&episodeOf(parent);
+                    if(episode!=null&&extra.streams?.length){
+                      extra.streams=extra.streams.map(s=>s.type==='page'||episodeOf(s)!=null?s:
+                        {...s,name:'第 '+episode+' 集 · '+(s.name||s.type)});
+                    }
+                    merge(item,{cover:extra.cover,images:[extra.cover,...(extra.images||[])].filter(Boolean),
+                      thumbnails:extra.thumbnails,shares:extra.shares,magnets:extra.magnets,streams:extra.streams,
+                      torrents:extra.torrents,contentTypes:extra.contentTypes});
+                    preferPlayer(item,extra);
+                    follow(extra,depth+1);
+                  }catch(err){
+                    if(signal.aborted||err instanceof AccessError)throw err;
+                    diagnostics.record(status,item,stage,err,link);
+                    status.errors++;status.lastError='关联资源页 · '+err.message;
+                  }
+                }
+              }
+            } catch(err) {
+              if(signal.aborted) throw err;
+              noteVerification(err,failedUrl);
+              diagnostics.record(status,item,stage,err,err.pageUrl||failedUrl);
+              status.errors++;status.lastError=err.message;
+              if(err.loginRequired){
+                needsLogin();
+                if(!direct){item.magnets=[];item.shares=[];item.streams=[];item.related=[];}
+              }
+              if(!hasResource(item)){
+                if(gone(err)&&!item.searchHit)task.rows.splice(task.rows.indexOf(item),1);
+                else item.accessNote=err.loginRequired?'请在原站登录后重新搜索':'详情读取失败，请稍后重试';
+              }
+              if(err instanceof AccessError||[401,403,429].includes(err.status))blocked=err.message;
+            }
+            checkResources(item);item.done=true;status.read++;notify();
+          }
+        }
+        const parallel=tasks.length===1||retrySite?3:2;
+        // Start only the accepted page's preview. Keep the original rows alive
+        // until both jobs finish, including rows deferred to the next batch.
+        const reads=Array.from({length:Math.min(concurrency,parallel,work.length)},(_,n)=>details(n+1));
+        if(completeCovers)reads.push(completeCovers().then(()=>{
+          signal.throwIfAborted();
+          let changed=false;
+          for(const [raw,item] of previewRows){
+            if(!raw.cover||item.cover===raw.cover)continue;
+            if(!item.cover)item.cover=raw.cover;
+            else item.alternateCovers=[...new Set([raw.cover,...(item.alternateCovers||[])])].slice(0,4);
+            changed=true;
+          }
+          if(changed)notify();
+        }));
+        await Promise.all(reads);
+        if(blocked){status.message=blocked;return;}
+      }
+      status.message=task.resume?'已读本批':(!cursor&&url&&status.pages>=oneShotPageLimit?'已到 '+oneShotPageLimit+' 页':seen.size?'已完成':status.searchUrl?'未读取到公开作品，请检查原站搜索页':'未找到条目');
+      if(status.emptyQuery404&&!seen.size)status.message='原站未找到匹配结果，请换用片名或编号重试';
+      if(task.fallback){
+        status.catalogUsed=true;
+        status.message+=status.searchClosed?' · 站内搜索已关闭，仅按首页标题匹配':' · 站内无结果，已按首页片名补搜';
+      }
+    } catch(err) {
+      if(signal.aborted)status.message='已停止';
+      else {
+        if(err.loginRequired||err.status===401)needsLogin(status.pages===1&&!status.read);
+        else if(/登录|登入/.test(err.message))needsLogin();
+        noteVerification(err,attemptUrl);
+        const reason=status.pages>1?'分页地址已失效':opts.recent?'最近更新入口未找到，请检查采集方案中的最近更新地址':
+          phase==='搜索结果页'||phase==='备用搜索入口'?'搜索结果页未找到，可换用片名或编号重试':'搜索入口未找到，请检查采集方案中的搜索地址';
+        status.message=gone(err)?reason+'（'+err.message+'）':err.message;
+        diagnostics.record(status,null,phase,err,err.pageUrl||attemptUrl||task.listUrl||site.url);
+        status.errors++;status.lastError=status.message;
+      }
+    } finally {
+      views.forEach(v=>v.close());notify();
+    }
+  }
+  async function scanWithRecovery(task,n,limit){
+    // Retry only a fresh, empty acquisition. Keep the same allowance and
+    // discard per-attempt caches so old failures cannot masquerade as new reads.
+    const count=task.seen.size||statuses[n].pages?1:Math.min(3,attempts);
+    const initial=initialStatus(task);
+    let best;
+    try{
+      for(let round=1;round<=count;round++){
+        if(round>1){
+          statuses[n]={...initial,attempt:round,message:'稍后重试'};
+          task.trying=round;
+          notify();
+          try{await sleep(retryMs*(round-1),null,{signal});}catch(err){if(signal.aborted)break;throw err;}
+          const end=task.batchEnd;
+          deferred.delete(task);
+          for(const key of Object.keys(task))if(!['site','p'].includes(key))delete task[key];
+          Object.assign(task,taskFor(task.site,task.p),{batchEnd:end});
+        }
+        task.trying=round;
+        await scan(task,statuses[n],limit);
+        const s=statuses[n];
+        if(round>1)s.attempt=round;
+        if(signal.aborted||task.rows.some(hasResource))return;
+        if(!best||task.rows.length>=best.task.rows.length)best={task:{...task},s};
+        // Access restrictions, unsafe form replay and explicit server retry
+        // policies must not be treated as transient empty search results.
+        if(s.emptyQuery404||s.searchClosed||s.verifyUrl||s.loginSiteId||s.warnings?.some(w=>/^WARN-(?:HTTP-4|HTTP-50[234]|LOGIN|VERIFY|RATE|CONFIG)/.test(w.code))||
+           task.rows.some(i=>i.accessNote&&/登录|验证|付费|会员|权限/.test(i.accessNote))||
+           tasks.some(t=>t!==task&&t.site===task.site&&t.rows.some(hasResource)))break;
+      }
+      if(best&&task.rows.length<best.task.rows.length){
+        const last=statuses[n];Object.assign(task,best.task);
+        statuses[n]={...best.s,attempt:last.attempt,ageOrigin:last.ageOrigin,verifyUrl:last.verifyUrl||best.s.verifyUrl,
+          warnings:last.warnings||best.s.warnings,lastError:last.lastError||best.s.lastError};
+      }
+    }finally{delete task.trying;}
+  }
+  try {
+    update(state());
+    // Each website gets one budget shared by its enabled profiles. Shared
+    // mode uses the same scheduler with a single group for all websites.
+    async function drain(queue) {
+      let slots=opts.max;
+      while(queue.length&&slots>0&&!signal.aborted){
+        const count=opts.priority==='site'?1:Math.min(slots,queue.length);
+        const round=queue.splice(0,count);
+        let next=0,used=0;
+        async function worker(){
+          while(next<round.length&&!signal.aborted){
+            const k=next++,n=round[k],task=tasks[n],before=task.seen.size;
+            const allowance=Math.floor(slots/count)+(k<slots%count?1:0);
+            await scanWithRecovery(task,n,before+allowance);
+            used+=task.seen.size-before;
+          }
+        }
+        await Promise.all(Array.from({length:perSite?1:Math.min(concurrency,count)},worker));
+        slots-=used;
+        queue.push(...round.filter(n=>tasks[n].resume&&!deferred.has(tasks[n])));
+      }
+      for(const n of queue)tasks[n].resume=!signal.aborted;
+    }
+    const queues=[...groups.values()].filter(q=>q.length);
+    // Official result lists need no detail reads. Schedule them early so
+    // slow per-film lookups don't delay the first batch of playable cards.
+    if(perSite&&opts.priority!=='site')queues.sort((a,b)=>Number(!!officialSite(tasks[b[0]].site.url))-Number(!!officialSite(tasks[a[0]].site.url)));
+    async function runGroup(){
+      while(queues.length&&!signal.aborted)await drain(queues.shift());
+    }
+    await Promise.all(Array.from({length:Math.min(opts.priority==='site'?1:concurrency,queues.length)},runGroup));
+  } finally {clearTimeout(scheduled);}
+  for(const [task,old] of backups){
+    if(!signal.aborted&&task.rows.some(hasResource))continue;
+    const n=tasks.indexOf(task),failed=statuses[n],original=cursor.statuses[prior.indexOf(old)];
+    tasks[n]=old;
+    statuses[n]={...original,errors:failed.errors||1,warnings:failed.warnings||[],
+      ageOrigin:failed.ageOrigin,verifyUrl:failed.verifyUrl,loginSiteId:failed.loginSiteId,attempt:failed.attempt,
+      message:'刷新未取得资源，已保留原结果',lastError:failed.lastError||failed.message};
+  }
+  // The list may already have usable posters and links before detail reads
+  // complete. Keep those on stop/access failure; drop untouched placeholders.
+  for(const item of rows())if(!item.done && (item.cover||item.images.length||hasResource(item)))item.done=true;
+  const more=!!cursor&&!signal.aborted&&tasks.some(t=>t.resume);
+  if(cursor&&!signal.aborted)Object.assign(cursor,{tasks,statuses,scanned:serial});
+  const result=state(true);
+  if(cursor&&!signal.aborted)cursor.order=result.items.map(item=>item.id);
+  // Format copies only. The in-memory cursor must retain raw counters,
+  // unconsumed rows and next-page URLs, never localized progress strings.
+  result.statuses=result.statuses.map((status,n)=>{
+    const x={...status,hasMore:more&&!!tasks[n].resume};
+    if(signal.aborted&&(!x.pages||tasks[n].resume))x.message='已停止';
+    else if(tasks[n].resume)x.message=more?'可继续加载':'达到上限';
+    if(x.lastError && x.message!==x.lastError)x.message+=' · 详情读取失败（'+x.lastError+'）';
+    if(x.attempt>1)x.message+=' · 已尝试 '+x.attempt+' 次';
+    return x;
+  });
+  return {...result,stopped:signal.aborted,...(more&&{hasMore:true})};
+}
+
+function retryDelay(value,now=Date.now()){
+  if(value==null)return 1200;
+  const ms=/^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-now;
+  // Never shorten a server's requested pause. Long waits are left to the user.
+  return Number.isFinite(ms)&&ms<=5000 ? Math.max(1000,ms) : null;
+}
+// Serialized into the isolated world. A fast path only changes *when* to
+// inspect a static document. It never supplies links or bypasses inspection.
+async function readyContent(kind){
+  const visible=e=>e.getClientRects().length&&e.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  const sample=()=>{
+    if(document.readyState==='loading'||document.querySelector('#root,#app,#__next,#__nuxt,[data-v-app],[data-reactroot]')||
+       [...document.querySelectorAll('dialog[open],[role=dialog],[aria-modal=true],.login-mask,.age-gate,.captcha,.paywall,[data-consent],[aria-busy=true],.skeleton,.spinner,.loading:not(img)')].some(visible))return '';
+    if(kind==='input'){
+      const input=[...document.querySelectorAll('form input[type=search],form input[name=q],form input[name=s],form input[name=wd],form input[name=keyword]')]
+        .find(e=>e.form?.method==='get'&&!e.disabled&&!e.readOnly&&e.type!=='hidden'&&visible(e)&&
+          !e.form.querySelector('input[type=password]')&&e.form.action.startsWith(location.origin+'/')&&
+          (e.type==='search'||e.form.matches('[role=search]')||/search|find|query/i.test(e.form.action)));
+      return input&&input.form.action+'|'+input.name;
+    }
+    if(kind==='player'){
+      const media=[...document.querySelectorAll('video[controls],iframe[allowfullscreen][src],iframe[allow*="fullscreen"][src]')]
+        .find(e=>e.offsetWidth>=280&&e.offsetHeight>=155&&visible(e)&&!e.closest('aside,nav,footer,.ad,[data-ad],.preview')&&
+          (e.tagName==='VIDEO'?e.readyState>=1:/^https?:/.test(e.src)));
+      return media&&(media.currentSrc||media.src);
+    }
+    const links=new Set();
+    for(const a of document.querySelectorAll('main a[href],article a[href],.results a[href],.search-list a[href],.video-item a[href],.module-item a[href],.movie-item a[href],.video-card a[href],.movie-card a[href]')){
+      if(a.origin===location.origin&&a.href!==location.href&&a.querySelector('img,picture')&&visible(a)&&
+          !a.closest('nav,footer,aside,header,[hidden],[inert],[aria-hidden=true],.ad,[data-ad],.related,.recommend'))links.add(a.href);
+      if(links.size>=30)break;
+    }
+    return links.size>=3?JSON.stringify([...links]):'';
+  };
+  const first=sample();
+  if(!first)return false;
+  await new Promise(resolve=>setTimeout(resolve,140));
+  return first===sample();
+}
+
+// Only wait on a SPA shell or visible loading placeholder. Poll for the
+// actual input / list rather than network idleness (ad frames can run forever).
+async function waitForMount(kind){
+  const visible=el=>el.getClientRects().length&&el.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  const busy=()=>[...document.querySelectorAll('[aria-busy=true],[role=progressbar],.skeleton,.loading,.spinner')].some(visible);
+  if(kind!=='official'&&document.readyState==='complete'&&!busy()&&!document.querySelector('#root,#app,#__next,#__nuxt,[data-v-app],[data-reactroot]'))return false;
+  const selector=kind==='official'?'main a[href] img,main .video-card,[class*="video-list-item" i],[class*="result" i] a[href] img,[data-play-url]':kind==='input'?'input[type=text],input[type=search],input:not([type]),[role=searchbox]':
+    'main a[href] img,.search-results a[href],.result-list a[href],.video-item,.video-card,article a[href]';
+  const first=()=>[...document.querySelectorAll(selector)].find(visible);
+  const initial=first();
+  if(initial&&(kind==='input'||kind==='official'&&!busy()))return true;
+  for(let i=0;i<(kind==='official'?26:15);i++){
+    await new Promise(resolve=>setTimeout(resolve,150));
+    const candidate=first();
+    if(candidate&&candidate!==initial||[...document.querySelectorAll('dialog[open],[role=dialog],#challenge-running')].some(visible))return true;
+  }
+  return true;
+}
+// Scroll only the rail that owns a previously parsed work. A navigation
+// sidebar or a larger unrelated scroll area is never a candidate.
+function scrollResults(keys){
+  const expected=new Set(keys);
+  if(!expected.size)return false;
+  const links=document.querySelectorAll('a[href],[data-url],[data-href],[data-play-url],[data-link]');
+  for(let n=links.length-1;n>=0;n--){
+    const a=links[n];
+    if(a.closest('aside,nav,header,footer,[inert],[hidden],[aria-hidden=true],.ad,[data-sponsored],[data-ad]'))continue;
+    let u;
+    try{u=new URL(a.getAttribute('href')||a.dataset.playUrl||a.dataset.href||a.dataset.link||a.dataset.url,location.href);}
+    catch{continue;}
+    if(!expected.has(u.href)&&!expected.has(u.origin+u.pathname.replace(/\/$/,'')))continue;
+    const card=a.closest('[role=listitem],article,li,.video-card,.note-item,[data-e2e]')||a;
+    if(!card.getClientRects().length)continue;
+    if([...document.querySelectorAll('dialog[open],[aria-modal=true],.captcha,.login-mask')].some(el=>el.getClientRects().length))return false;
+    card.scrollIntoView({behavior:'instant',block:'end',inline:'nearest'});
+    let rail=card.parentElement;
+    while(rail&&rail!==document.scrollingElement){
+      if(rail.clientHeight>100&&rail.scrollHeight>rail.clientHeight+2&&
+         /^(auto|scroll|overlay)$/.test(getComputedStyle(rail).overflowY))break;
+      rail=rail.parentElement;
+    }
+    rail||=document.scrollingElement;
+    if(rail)rail.scrollBy({top:Math.max(120,Math.round(rail.clientHeight*.7)),behavior:'instant'});
+    return true;
+  }
+  return false;
+}
+function interruptionPage(){
+  const words=(document.title+' '+(document.body?.innerText||'').slice(0,600));
+  return /captcha|verify you are human|just a moment|attention required|too many requests|access denied|安全验证|访问受限|人机验证|访问频繁|请先登录|验证码/i.test(words) ||
+    !!document.querySelector('input[type=password],#challenge-running,#challenge-stage,form#challenge-form,[data-sitekey]');
+}
+// Only inspect the committed same-origin result of a submitted search. A
+// missing page with a search box, a footer, or a hidden template is not a hit.
+function emptySearchNotice(){
+  // A hidden dialog template must not mask a visible no-results notice.
+  // This read-only classification never authorizes a retry or navigation.
+  if(document.querySelector('dialog[open],.age-gate,[data-age-gate],[data-paywall]')||
+     [...document.querySelectorAll('[role=dialog],[role=alertdialog],[aria-modal=true]')].some(el=>el.getClientRects().length))return false;
+  const text=(document.title+' '+(document.body?.innerText||'').slice(0,8000)).normalize('NFKC');
+  if(!/搜索|搜尋|检索|檢索|查[询詢]|[关關][键鍵][字词詞]|\bsearch\b/i.test(text)||
+     /\b(?:404|410|not found|page missing)\b|页[面码]不存在|頁面不存在|网页不存在|網頁不存在|找不到(?:此|该|該)?[网網頁页]/i.test(text))return false;
+  for(const el of document.querySelectorAll('h1,h2,h3,h4,[role=heading],.empty,.no-results,.search-empty,.alert')){
+    if(el.closest('footer,nav,aside,template,[hidden],[inert],[aria-hidden=true]')||
+       !el.getClientRects().length||!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+    const label=el.innerText.normalize('NFKC').trim();
+    if(label.length<=120&&(/^(?:很抱歉[,!]*)?(?:[没沒]有|[暂暫]?[无無]|未找到|找不到|未搜[到索])[^。!?]{0,36}(?:[结結]果|匹配[项項])/u.test(label.replace(/\s+/g,''))||
+       /^no (?:matching )?(?:search )?results?\b/i.test(label)))return true;
+  }
+  return false;
+}
+// Only a repeated list of clearly marked video posters on a verified search
+// page qualifies. Never click buttons, actions, overlays, or ambiguous cards.
+function selectPoster({term,index}){
+  const visible=el=>!!el?.getClientRects().length&&el.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  if([...document.querySelectorAll('dialog[open],[role=dialog],[aria-modal=true],.login-mask,.age-gate,.captcha,.paywall,[data-consent]')].some(visible))return;
+  if(![...document.querySelectorAll('input[type=search],form input,[role=search] input,[class*="search" i] input')].some(el=>{
+    if(!['search','text'].includes(el.type)||el.value.trim()!==term)return false;
+    if(visible(el))return true;
+    // Hydration can replace a server-rendered search form with a new widget.
+    const page=new URL(location.href);
+    return el.form?.method==='get'&&el.form.action===page.origin+page.pathname&&page.searchParams.get(el.name)===term;
+  }))return;
+  const controls='a,button,[role=button],form,input,iframe,video,[download],[aria-haspopup],[data-ad],[data-sponsored],[data-paywall],.ad,.ads,.advertisement,.sponsored,.ad-badge';
+  const omit=controls+',nav,aside,header,footer,[hidden],[inert],[aria-hidden=true],[class*="recommend" i],[class*="related" i],[class*="history" i]';
+  const candidates=[];
+  for(const card of document.querySelectorAll('[class*="video" i]:is([class*="list-item" i],[class*="card" i],[role=listitem])')){
+    if(!visible(card)||!card.closest('[class*="search" i],[class*="result" i]')||card.closest(omit)||card.querySelector(controls)||
+       /广告|推广|会员|付费|开通|购买|验证|登录|同意|授权|赞助|sponsored/i.test(card.innerText))continue;
+    const poster=card.querySelector('[class*="poster" i]:has(> img),[class*="cover" i]:has(> img)');
+    const label=card.querySelector('[class*="title" i][title]');
+    if(!visible(poster)||!visible(label)||!label.title.trim()||label.title.length>320)continue;
+    const image=poster.querySelector('img');
+    const src=image.currentSrc||image.getAttribute('src')||image.getAttribute('data-src')||image.getAttribute('data-original');
+    if(!src)continue;
+    let cover;
+    try{cover=new URL(src,location.href);}catch{continue;}
+    if(!/^https?:$/.test(cover.protocol)||cover.username||cover.password)continue;
+    // Only bind an explicit duration label from this verified card.
+    const duration=card.querySelector('[class*="duration" i],[class*="time-label" i]')?.innerText?.trim();
+    candidates.push({poster,title:label.title.trim(),cover:cover.href,
+      ...(/^(?:\d{1,2}:)?\d{1,2}:[0-5]\d$/.test(duration)&&{duration})});
+    if(candidates.length>=500)break;
+  }
+  if(candidates.length<2||!candidates[index])return;
+  const {poster,title,cover,duration}=candidates[index];
+  poster.scrollIntoView({behavior:'instant',block:'center'});
+  const rect=poster.getBoundingClientRect();
+  if(rect.width<100||rect.height<60||!poster.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)))return;
+  poster.click();
+  return {title,cover,...(duration&&{duration}),more:candidates.length>index+1};
+}
+const {beginSearch,beginPoster,waitPoster,takeSearch,pagePrompt}=require('./popup-guard.cjs');
+function makePageFactory(createView,responseFor=()=>null,rememberList,renderList) {
+  return (origin,signal,approved=()=>false)=>{
+    const view=createView(origin),wc=view.webContents;
+    let httpStatus=0,rejectPending,loginRedirect=false;
+    let requestedSearch,secureDirectory;
+    // The background browser blocks off-site redirects. A separate account
+    // host should offer the site's login window, never relax that boundary.
+    wc.on('will-redirect',(event,address)=>{
+      const url=web(event.url||address);
+      if(event.isMainFrame===false||!url||withinSite(origin,url))return;
+      const target=new URL(url);
+      // Do not follow a downgrade. Some search engines emit a slash-only
+      // canonical redirect with the wrong scheme. Rebuild from our own GET,
+      // never consuming a redirect host, parameter, token or new route.
+      if(requestedSearch&&event.isMainFrame===true&&target.protocol==='http:'&&
+          !requestedSearch.pathname.endsWith('/')&&target.host===requestedSearch.host&&
+          target.pathname===requestedSearch.pathname+'/'&&target.search===requestedSearch.search&&
+          !target.hash&&!target.username&&!target.password){
+        event.preventDefault?.();
+        const safe=new URL(requestedSearch);
+        safe.pathname+='/';
+        secureDirectory=safe.href;
+      }
+      if(/^(?:passport|login|signin|sso)\./i.test(target.hostname)||
+        /(?:^|\/)(?:login|signin|log-in|sign-in)(?:[./]|$)/i.test(target.pathname))loginRedirect=true;
+    });
+    let committedAt=0;
+    wc.on('did-navigate',(_event,_url,status)=>{httpStatus=status;committedAt=0;});
+    wc.on('dom-ready',()=>{committedAt=Date.now();});
+    const close=()=>{
+      signal.removeEventListener('abort',close);
+      // A closed renderer may never answer its in-flight executeJavaScript call.
+      if(signal.aborted)rejectPending?.(signal.reason);
+      if(!wc.isDestroyed())wc.close({waitForBeforeUnload:false});
+    };
+    signal.addEventListener('abort',close,{once:true});
+    const timeout=async (promise,ms)=>{
+      let timer;
+      const limit=new Promise((_,reject)=>{
+        rejectPending=reject;
+        if(signal.aborted)return reject(signal.reason);
+        timer=setTimeout(()=>reject(Error('网页响应超时')),ms);
+      });
+      try{return await Promise.race([promise,limit]);}
+      finally{clearTimeout(timer);rejectPending=null;}
+    };
+    function checkResponse(){
+      signal.throwIfAborted();
+      if(loginRedirect)throw loginError();
+      if(!withinSite(origin,wc.getURL())) throw Error('网站已跳转，请更新站点地址');
+      if(httpStatus===401)throw loginError();
+      if(httpStatus===403||httpStatus===429)throw Object.assign(new AccessError('网站限制访问（HTTP '+httpStatus+'），请在内置浏览器中检查或稍后再试'),{status:httpStatus,pageUrl:wc.getURL()});
+      if(httpStatus>=400)throw Object.assign(Error('页面加载失败 · HTTP '+httpStatus),{status:httpStatus,pageUrl:wc.getURL()});
+    }
+    return {
+      close, checkResponse, url:()=>wc.getURL(),
+      searchAlternative(keyword){return this.call(advertisedSearch,keyword);},
+      readySoon(kind){return this.call(readyContent,kind);},
+      waitForMount(kind){return this.call(waitForMount,kind);},
+      async safeMissingPage(){
+        if(![404,410].includes(httpStatus)||loginRedirect||new URL(wc.getURL()).origin!==origin)return false;
+        const code='('+interruptionPage.toString()+')()||('+loginPage.toString()+')()||!!document.querySelector("dialog[open],[role=dialog],.age-gate,[data-age-gate],[data-paywall]")';
+        try{return await timeout(wc.executeJavaScriptInIsolatedWorld(1004,[{code}]),3000)===false;}
+        catch{signal.throwIfAborted();return false;}
+      },
+      async emptySearchResult(){
+        const address=wc.getURL();
+        if(httpStatus!==404||loginRedirect||new URL(address).origin!==origin)return false;
+        try{
+          const code='!('+interruptionPage.toString()+')()&&!('+loginPage.toString()+')()&&('+emptySearchNotice.toString()+')()';
+          const empty=await timeout(wc.executeJavaScriptInIsolatedWorld(1004,[{code}]),3000);
+          return empty===true&&httpStatus===404&&!loginRedirect&&wc.getURL()===address;
+        }catch{signal.throwIfAborted();return false;}
+      },
+      pager(target){return this.call(actionPagination,target);},
+      scrollResults(keys){return this.call(scrollResults,keys);},
+      async posters(term,limit,offset=0){
+        const source=wc.getURL(),rows=[],site=platformConfig(officialSite(source));
+        let nextAt=0,end=offset+limit,skipped=0;
+        for(let index=offset;index<end;index++){
+          // A result widget may still be handling the previous click even
+          // after its popup was denied. Keep poster windows disjoint.
+          const delay=nextAt-Date.now();
+          if(delay>0)await sleep(delay,null,{signal});
+          signal.throwIfAborted();
+          if(wc.isDestroyed()||wc.getURL()!==source||!beginPoster(wc,term))break;
+          nextAt=Date.now()+1050;
+          let row,url,inert;
+          try{
+            row=await this.call(selectPoster,{term,index});
+            if(row)inert=await waitPoster(wc,signal);
+          }finally{url=takeSearch(wc);}
+          if(!row)break;
+          const more=row.more;
+          delete row.more;
+          // One inert poster must not truncate the rail. Only advance inside
+          // the validated list. Each click still checks overlays and origin.
+          if(!url){
+            if(!inert||!more||++skipped>2)break;
+            end++;
+            continue;
+          }
+          if(more&&index+1===end)rows.nextOffset=index+1;
+          if(rows.some(r=>r.url===url))continue;
+          rows.push({...row,url,official:site.id,streams:[{url,type:'page',name:site.name+'播放页'}],
+            contentTypes:['视频'],images:[],magnets:[],shares:[],related:[],tags:[],actors:[],code:''});
+          if(more===false)break;
+        }
+        return rows;
+      },
+      async reveal(){
+        if(!await this.call(revealPlayer))return false;
+        await this.settled();
+        checkResponse();
+        return true;
+      },
+      async retryPlan(){
+        const response=responseFor(wc);
+        if(!response||response.status!==httpStatus||![502,503,504].includes(httpStatus))return;
+        const url=wc.getURL();
+        if(web(response.url)!==url||new URL(url).origin!==origin||
+            /\/(?:login|signin|logout|auth|captcha|verify|challenge)(?:[./_-]|$)/i.test(new URL(url).pathname))return;
+        const delay=retryDelay(response.retryAfter);
+        if(delay===null)return;
+        const code='('+interruptionPage.toString()+')()';
+        try{
+          if(!await timeout(wc.executeJavaScriptInIsolatedWorld(1004,[{code}]),3000))
+            return {url,delay};
+        }catch{signal.throwIfAborted();}
+      },
+      async load(url,search=false){
+        signal.throwIfAborted();
+        httpStatus=0;loginRedirect=false;
+        requestedSearch=search&&url.startsWith('https://')&&withinSite(origin,url)?new URL(url):null;
+        secureDirectory=null;
+        // A slow third-party frame can outlive a usable main document.
+        // Wait for a committed same-site DOM and give hydration a grace period.
+        let grace,ready;
+        const dom=new Promise(resolve=>{
+          ready=()=>{
+            if(httpStatus>=200&&httpStatus<300&&withinSite(origin,wc.getURL()))
+              grace=setTimeout(resolve,1800);
+          };
+          wc.once('dom-ready',ready);
+        });
+        try{
+          await timeout(Promise.race([wc.loadURL(url),dom]),25000);
+          // Stopping a script-driven search here also aborts its pending
+          // results request, leaving only a "load failed" placeholder.
+          // On a committed document Electron queues isolated-world calls
+          // behind did-stop-loading. Release a stuck subframe after the DOM
+          // grace period rather than queuing two 12 s inspection timeouts.
+          if(!requestedSearch&&committedAt&&wc.isLoadingMainFrame?.())wc.stop();
+        }
+        catch(err){
+          signal.throwIfAborted();
+          if(!wc.isDestroyed())wc.stop();
+          if(loginRedirect)throw loginError();
+          if(secureDirectory&&!wc.isDestroyed()&&['ERR_FAILED','ERR_ABORTED'].includes(err.code))
+            return this.load(secureDirectory,true);
+          throw Error('页面加载失败 · '+(err.code||err.message));
+        }finally{clearTimeout(grace);wc.removeListener('dom-ready',ready);}
+      },
+      async settled(search=false){
+        // An already committed search navigation needs no extra debounce.
+        // Retain the full grace period for an in-place or popup submission.
+        const started=Date.now();
+        while((!search||!committedAt)&&Date.now()-started<650)await sleep(65,null,{signal});
+        const result=takeSearch(wc);
+        if(result&&!wc.isLoadingMainFrame())return this.load(result);
+        for(let i=0;i<100 && wc.isLoadingMainFrame();i++){
+          if(httpStatus>=200&&httpStatus<300&&committedAt&&Date.now()-committedAt>1800){
+            checkResponse();
+            wc.stop();
+            return;
+          }
+          await sleep(200,null,{signal});
+        }
+        if(wc.isLoadingMainFrame())throw Error('等待站内搜索结果超时');
+      },
+      async call(fn,value,{deferCovers=false}={}){
+        checkResponse();
+        let result;
+        for(let round=0;round<=3;round++){
+          if(fn===submitSearch){committedAt=0;beginSearch(wc,value);}
+          const address=wc.getURL();
+          const context=fn===inspectPage||fn===advanceOfficialPage?','+JSON.stringify(pageContext(address)):'';
+          const prompt=approved?'('+pagePrompt.toString()+')('+JSON.stringify(origin)+','+(approved()===true)+')':'false';
+          const gate='('+prompt+'||('+loginPage.toString()+')())';
+          const code='(g=>g?{loginRequired:g}:('+fn.toString()+')('+JSON.stringify(value)+context+'))('+gate+')';
+          result=await timeout(wc.executeJavaScriptInIsolatedWorld(1004,[{code}]),12000);
+          const reason=result?.loginRequired;
+          if(!reason)break;
+          if(fn===submitSearch)takeSearch(wc);
+          if(reason==='changed'){
+            if(round===3)throw new AccessError('网站提示重复出现，请在原站操作后重试');
+            await this.settled();
+            checkResponse();
+            if(wc.getURL()!==address)throw new AccessError('提示操作后页面已跳转，请在原站操作后重试');
+            continue;
+          }
+          if(reason==='verification')throw Object.assign(new AccessError('请在内置浏览器中完成站点验证'),{pageUrl:address});
+          if(reason==='choice')throw Object.assign(new AccessError('原站需用户选择，请在原站操作后重试'),{pageUrl:address});
+          if(reason==='declaration')throw Object.assign(new AccessError('需本人确认年龄声明'),{pageUrl:address,ageOrigin:origin});
+          if(reason==='age')throw Object.assign(new AccessError('需要在内置浏览器中完成年龄验证'),{pageUrl:address});
+          throw loginError();
+        }
+        if(rememberList&&fn===inspectPage&&value.mode==='list'&&!result?.blocked&&result?.items?.length&&
+            value.templates?.some(t=>['cards','lazy','online'].includes(t))&&!officialSite(origin)){
+          const response=responseFor(wc);
+          const list=wc.getURL();
+          // SPA route changes do not emit a second top-level GET. Only
+          // replay an explicit same-origin search for the submitted term.
+          const term=value.keyword;
+          const route=new URL(list);
+          const spa=term && /^\/(?:find|search|query)\/?$/i.test(route.pathname) &&
+            [...route.searchParams].some(([k,v])=>/^(?:q|s|wd|keyword|kw|query)$/i.test(k)&&v===term) &&
+            [...route.searchParams.keys()].every(k=>/^(?:q|s|wd|keyword|kw|query|type|page|sort|category|lang)$/i.test(k));
+          const allowed=response?.status===200 && new URL(response.url).origin===origin && route.origin===origin;
+          const missing=result.items.filter(row=>row.lazyPoster&&!row.cover&&web(row.url)&&
+            new URL(row.url).origin===origin&&row.url!==list&&!row.accessNote).slice(0,40);
+          for(const row of result.items)delete row.lazyPoster;
+          if(allowed&&(response.url===list||spa)){
+            if(renderList&&missing.length){
+              const links=missing.map(row=>row.url);
+              const hydrate=async()=>{
+                signal.throwIfAborted();
+                if(wc.isDestroyed()||wc.getURL()!==list)return;
+                const found=await renderList({list,links,addresses:true},signal).catch(()=>[]);
+                signal.throwIfAborted();
+                if(wc.isDestroyed()||wc.getURL()!==list)return;
+                for(const [index,src] of found){
+                  if(Number.isInteger(index)&&missing[index]&&typeof src==='string'&&src.length<=8192&&web(src))
+                    missing[index].cover=web(src);
+                }
+                rememberList(list,result.items);
+              };
+              if(deferCovers)result.completeCovers=hydrate;
+              else await hydrate();
+            }else rememberList(list,result.items);
+          }
+        }
+        return result;
+      }
+    };
+  };
+}
+module.exports={runSearch,makePageFactory,pageKey,readyContent};

@@ -1,0 +1,70 @@
+/* One live shortcut moves between the search title and primary navigation. */
+#homeShortcuts,.nav-slot{display:inline-flex;align-items:center;flex:none}
+#homeShortcuts{gap:10px;align-self:center}
+#homeShortcuts .nav-slot{border-radius:8px;background:#182a2d;color:#a9dfd2;border:1px solid #354c4c;box-shadow:0 2px 6px #080a1320}
+#homeShortcuts .nav-slot:has(#showBoard){background:#2b2319;color:#f6cc8e;border-color:#53412c}
+#homeShortcuts .nav-slot:has(#openPlaylists){background:#23243c;color:#d5d8ff;border-color:#4b4c6d}
+#homeShortcuts .nav-slot>button{background:transparent;border:0;color:inherit;height:36px;padding:0 10px;gap:7px}
+#homeShortcuts .nav-slot button:hover{background:#ffffff0f;filter:none}
+#homeShortcuts .nav-slot>button:first-child{border-radius:7px 0 0 7px}
+#homeShortcuts .nav-slot .nav-pin{padding:0 7px;border-radius:0 7px 7px 0}
+.nav-slot .nav-pin:before{content:"";position:absolute;left:0;height:16px;width:1px;background:currentColor;opacity:.24}
+.nav-slot .nav-pin{position:relative;opacity:.72}
+.nav-slot .nav-pin:is(:hover,:focus-visible){opacity:1}
+.nav-pin svg{width:14px;height:14px;transform:rotate(32deg);transition:transform .18s}
+.nav-pin:hover svg,.nav-fixed .nav-pin svg{transform:none}
+#manageNavigation{padding:8px;color:#bad1d8;border:1px solid #bde4f333;background:#161f2d99}
+#manageNavigation:hover{background:var(--deep);color:var(--accent)}
+#bar #core .nav-fixed{position:relative;height:35px;border-radius:8px;margin-right:4px;color:color-mix(in srgb,var(--accent),white 28%);background:color-mix(in srgb,var(--accent) 9%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}
+#bar #core .nav-fixed button{font-size:inherit;gap:5px;background:none;border:0;color:inherit;filter:none;height:100%;border-radius:7px;padding:0 7px}
+#bar #core .nav-fixed button:hover{background:#ffffff0d}
+#bar #core .nav-fixed .nav-pin{padding-inline:5px}
+#bar #core .nav-fixed:has(.active){color:var(--accent);background:var(--deep);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 50%,transparent)}
+#bar #core .nav-fixed button.active:after{bottom:-14px;right:-12px}
+#bar #core .nav-fixed .nav-pin svg{fill:currentColor;width:13px}
+#bar #core .nav-fixed .store-new{right:-18px;top:-10px}
+#homeShortcuts .store-new{right:-20px;top:-7px}
+body>#navMore{display:none}
+#bar #core #navMore{height:34px;border-radius:7px;border:1px solid var(--line);gap:4px;position:relative}
+#bar #core #navMore[aria-expanded=true]{background:var(--deep);color:var(--accent)}
+#bar #core #navMore .store-new{top:-10px;right:-3px}
+#bar #core #navMore.active:after{bottom:-14px}
+#navOverflow{position:fixed;top:57px;z-index:90000;padding:6px;width:174px;background:var(--surface);border:1px solid #425361;border-radius:12px;box-shadow:0 14px 40px #0008}
+#bar #core #navOverflow button{display:flex;width:100%;height:40px;padding-inline:12px;justify-content:flex-start;font-size:14px;gap:9px;border-radius:7px}
+#bar #core #navOverflow :is(svg,i),#bar #core #navMore svg,#bar #core .nav-pin svg{display:inline-flex}
+#navOverflow .store-new{top:13px;right:10px}
+#navOverflow button.active{background:var(--deep)}
+#navOverflow button.active:after{display:none}
+#navigationPanel{display:grid;gap:14px;align-content:start}
+.nav-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 0}
+.nav-intro h2{font-size:17px;margin-bottom:4px}
+#navSummary{color:var(--accent);font-size:13px}
+#navChoices{display:grid;gap:9px}
+.nav-option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px;border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,var(--soft));border:1px solid var(--line)}
+.nav-option strong{display:flex;align-items:center;gap:11px;font-weight:600}
+.nav-option strong svg{width:30px;height:30px;padding:6px;color:var(--accent);border-radius:8px;background:var(--deep)}
+.nav-option:first-child strong svg{color:#ffcf88;background:#382f24}
+.nav-option:last-child strong svg{color:#bec3ff;background:#2b2e44}
+.nav-choice{display:flex;align-items:center;border-radius:9px;background:var(--bg);padding:3px;gap:4px}
+.nav-choice button{font-size:13px;padding:7px 16px}
+.nav-choice button[aria-pressed=true]{background:var(--deep);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent)}
+@media(max-width:1550px){
+  #bar:has(.nav-fixed){gap:4px;padding-inline:16px}
+  #bar:has(.nav-fixed) .brand{margin-right:8px}
+  #bar:has(.nav-fixed) #core>button,#bar:has(.nav-fixed) #utilities button{padding-inline:8px;gap:5px}
+  #bar:has(.nav-fixed) #utilities{margin-left:5px}
+}
+@media(max-width:1400px){
+  #bar:has(.nav-fixed) #core>button,#bar:has(.nav-fixed) #utilities button{padding-inline:6px;font-size:13px}
+  #bar #core .nav-fixed{font-size:13px}
+}
+@media(max-width:1300px){#bar #core .nav-fixed{font-size:13px}#bar:has(.nav-fixed) #core>button{padding-inline:7px}}
+@media(max-width:1170px){
+  #bar #core .nav-fixed button:first-child{padding:0 5px}
+  #bar:has(.nav-fixed) #utilities button:not(#togglePrivacy){width:32px;font-size:0;gap:0;padding:0}
+  #bar:has(.nav-fixed) #utilities button i{display:inline-flex}
+  #bar:has(.nav-fixed) #core>button{padding-inline:6px}
+}
+@media(max-width:1000px){#bar #core .nav-fixed{margin-right:2px}#bar:has(.nav-fixed) #core>button{padding-inline:4px}}
+@media(max-height:690px){.nav-option{padding:10px 14px}#navigationPanel{gap:10px}}
+@media(prefers-reduced-motion:reduce){.nav-pin svg{transition:none}}

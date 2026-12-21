@@ -1,0 +1,36 @@
+#skinPanel .skin-choices.has-pets { margin-top:12px; }
+#skinPanel .skin-picker { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; color:var(--sub); }
+#petSelect { width:min(54%,240px); height:35px; padding:6px 10px; text-overflow:ellipsis; }
+#gardenPet {
+  width:clamp(80px,9vw,126px); aspect-ratio:1; position:fixed;
+  z-index:360; pointer-events:none; user-select:none;
+}
+body:has(#roomStage:not([hidden])) #gardenPet { visibility:hidden; }
+#gardenPet .pet-face {
+  width:100%; height:100%; padding:4px; cursor:grab; touch-action:none;
+  pointer-events:auto; background:none; border-radius:32%;
+}
+#gardenPet .pet-face:active { cursor:grabbing; }
+#gardenPet .pet-face img {
+  display:block; width:100%; height:100%; object-fit:contain; pointer-events:none;
+  filter:drop-shadow(0 6px 6px #040b137a);
+}
+@media(prefers-reduced-motion:no-preference){
+  #gardenPet .pet-face:not(:active) img { animation:pet-breathe 4s ease-in-out infinite; }
+  @keyframes pet-breathe { 50% { transform:translateY(-3px) rotate(1.5deg); } }
+}
+#gardenPet .pet-hide {
+  pointer-events:auto; position:absolute; right:0; top:0; width:25px; height:25px;
+  padding:4px; border-radius:50%; background:#101820df; border:1px solid var(--line);
+  opacity:0; transition:opacity .14s;
+}
+#gardenPet:is(:hover,:focus-within) .pet-hide { opacity:1; }
+@media(hover:none){ #gardenPet .pet-hide { opacity:1; } }
+#gardenPet .pet-speech {
+  position:absolute; bottom:100%; right:4px; width:max-content; max-width:min(200px,45vw);
+  overflow-wrap:anywhere; background:#14212af5; color:#f4f8ff; font-size:13px;
+  border:1px solid #d0fffa40; border-radius:14px 14px 4px; box-shadow:0 4px 16px #0003;
+  padding:9px 13px;
+}
+#gardenPet.pet-left .pet-speech { left:4px; right:auto; }
+#gardenPet.pet-top .pet-speech { top:100%; bottom:auto; }

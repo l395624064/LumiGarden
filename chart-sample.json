@@ -1,0 +1,299 @@
+{
+  "id": "chart-animation-classics",
+  "name": "动画电影精选",
+  "items": [
+    {
+      "id": "1291561",
+      "title": "千与千寻",
+      "date": "2001",
+      "region": "日本",
+      "rating": 9.4,
+      "ratingCount": 2589263,
+      "tags": [
+        "剧情",
+        "动画",
+        "奇幻"
+      ],
+      "actors": [
+        "柊瑠美",
+        "入野自由"
+      ],
+      "cover": "3/m_ratio_poster/public/p2557573348.jpg",
+      "images": [
+        "9/m/public/p2512318945.jpg",
+        "3/m/public/p2181503417.jpg",
+        "3/m/public/p2512318939.jpg",
+        "3/m/public/p2512322570.jpg"
+      ]
+    },
+    {
+      "id": "25662329",
+      "title": "疯狂动物城",
+      "date": "2016",
+      "region": "美国",
+      "rating": 9.3,
+      "ratingCount": 2377891,
+      "tags": [
+        "喜剧",
+        "动画",
+        "冒险"
+      ],
+      "actors": [
+        "金妮弗·古德温",
+        "杰森·贝特曼"
+      ],
+      "cover": "9/m_ratio_poster/public/p2924128964.jpg",
+      "images": [
+        "3/m/public/p2277484017.jpg",
+        "3/m/public/p2277484043.jpg",
+        "2/m/public/p2306456091.jpg",
+        "9/m/public/p2277484016.jpg"
+      ]
+    },
+    {
+      "id": "2131459",
+      "title": "机器人总动员",
+      "date": "2008",
+      "region": "美国",
+      "rating": 9.3,
+      "ratingCount": 1536483,
+      "tags": [
+        "科幻",
+        "动画",
+        "冒险"
+      ],
+      "actors": [
+        "本·贝尔特",
+        "艾丽莎·奈特"
+      ],
+      "cover": "3/m_ratio_poster/public/p2934742160.jpg",
+      "images": [
+        "3/m/public/p481175587.jpg",
+        "9/m/public/p451024076.jpg",
+        "3/m/public/p1036812487.jpg",
+        "3/m/public/p1036816120.jpg"
+      ]
+    },
+    {
+      "id": "20495023",
+      "title": "寻梦环游记",
+      "date": "2017",
+      "region": "美国",
+      "rating": 9.1,
+      "ratingCount": 2047572,
+      "tags": [
+        "喜剧",
+        "动画",
+        "音乐",
+        "奇幻"
+      ],
+      "actors": [
+        "安东尼·冈萨雷斯",
+        "盖尔·加西亚·贝纳尔"
+      ],
+      "cover": "2/m_ratio_poster/public/p2505426431.jpg",
+      "images": [
+        "3/m/public/p2504942497.jpg",
+        "3/m/public/p2505722998.jpg",
+        "9/m/public/p2505754974.jpg",
+        "3/m/public/p2505708957.jpg"
+      ]
+    },
+    {
+      "id": "1291560",
+      "title": "龙猫",
+      "date": "1988",
+      "region": "日本",
+      "rating": 9.2,
+      "ratingCount": 1436840,
+      "tags": [
+        "动画",
+        "奇幻",
+        "冒险"
+      ],
+      "actors": [
+        "日高范子",
+        "坂本千夏"
+      ],
+      "cover": "9/m_ratio_poster/public/p2540924496.jpg",
+      "images": [
+        "9/m/public/p537662596.jpg",
+        "9/m/public/p2413273686.jpg",
+        "3/m/public/p2413275288.jpg",
+        "9/m/public/p2413274675.jpg"
+      ]
+    },
+    {
+      "id": "2129039",
+      "title": "飞屋环游记",
+      "date": "2009",
+      "region": "美国",
+      "rating": 9.1,
+      "ratingCount": 1532663,
+      "tags": [
+        "剧情",
+        "喜剧",
+        "动画",
+        "冒险"
+      ],
+      "actors": [
+        "爱德华·阿斯纳",
+        "克里斯托弗·普卢默"
+      ],
+      "cover": "9/m_ratio_poster/public/p485887754.jpg",
+      "images": [
+        "9/m/public/p449472205.jpg",
+        "3/m/public/p452562210.jpg",
+        "3/m/public/p1583039430.jpg",
+        "9/m/public/p449463905.jpg"
+      ]
+    },
+    {
+      "id": "1308807",
+      "title": "哈尔的移动城堡",
+      "date": "2004",
+      "region": "日本",
+      "rating": 9.1,
+      "ratingCount": 1326567,
+      "tags": [
+        "爱情",
+        "动画",
+        "奇幻",
+        "冒险"
+      ],
+      "actors": [
+        "倍赏千惠子",
+        "木村拓哉"
+      ],
+      "cover": "9/m_ratio_poster/public/p2907583906.jpg",
+      "images": [
+        "9/m/public/p2413560186.jpg",
+        "9/m/public/p1057724945.jpg",
+        "3/m/public/p1057724663.jpg",
+        "3/m/public/p2413559869.jpg"
+      ]
+    },
+    {
+      "id": "1291583",
+      "title": "天空之城",
+      "date": "1986",
+      "region": "日本",
+      "rating": 9.2,
+      "ratingCount": 1029067,
+      "tags": [
+        "动画",
+        "奇幻",
+        "冒险"
+      ],
+      "actors": [
+        "田中真弓",
+        "横泽启子"
+      ],
+      "cover": "2/m_ratio_poster/public/p2892409201.jpg",
+      "images": [
+        "3/m/public/p2413264020.jpg",
+        "2/m/public/p2413264031.jpg",
+        "3/m/public/p2512349027.jpg",
+        "3/m/public/p813674387.jpg"
+      ]
+    },
+    {
+      "id": "1418019",
+      "title": "大闹天宫",
+      "date": "1961",
+      "region": "中国大陆",
+      "rating": 9.4,
+      "ratingCount": 522523,
+      "tags": [
+        "剧情",
+        "动画",
+        "奇幻",
+        "古装"
+      ],
+      "actors": [
+        "邱岳峰",
+        "富润生"
+      ],
+      "cover": "3/m_ratio_poster/public/p2184505167.jpg",
+      "images": [
+        "3/m/public/p461298608.jpg",
+        "3/m/public/p2586779170.jpg",
+        "3/m/public/p461298958.jpg",
+        "3/m/public/p2261851013.jpg"
+      ]
+    },
+    {
+      "id": "1301753",
+      "title": "狮子王",
+      "date": "1994",
+      "region": "美国",
+      "rating": 9.1,
+      "ratingCount": 981910,
+      "tags": [
+        "动画",
+        "歌舞",
+        "冒险"
+      ],
+      "actors": [
+        "乔纳森·泰勒·托马斯",
+        "马修·布罗德里克"
+      ],
+      "cover": "3/m_ratio_poster/public/p726659067.jpg",
+      "images": [
+        "9/m/public/p2596134215.jpg",
+        "3/m/public/p726649950.jpg",
+        "9/m/public/p726649504.jpg",
+        "9/m/public/p2192684685.jpg"
+      ]
+    },
+    {
+      "id": "1865703",
+      "title": "红辣椒",
+      "date": "2006",
+      "region": "日本",
+      "rating": 9,
+      "ratingCount": 590266,
+      "tags": [
+        "科幻",
+        "动画",
+        "悬疑",
+        "惊悚"
+      ],
+      "actors": [
+        "林原惠美",
+        "江守彻"
+      ],
+      "cover": "3/m_ratio_poster/public/p2794776839.jpg",
+      "images": [
+        "3/m/public/p2497359752.jpg",
+        "3/m/public/p454465337.jpg",
+        "9/m/public/p454464554.jpg",
+        "2/m/public/p608846631.jpg"
+      ]
+    },
+    {
+      "id": "1297359",
+      "title": "幽灵公主",
+      "date": "1997",
+      "region": "日本",
+      "rating": 8.9,
+      "ratingCount": 686604,
+      "tags": [
+        "动画",
+        "奇幻",
+        "冒险"
+      ],
+      "actors": [
+        "松田洋治",
+        "石田百合子"
+      ],
+      "cover": "3/m_ratio_poster/public/p2920895053.jpg",
+      "images": [
+        "3/m/public/p726302637.jpg",
+        "3/m/public/p2623391578.jpg",
+        "3/m/public/p2623391560.jpg",
+        "3/m/public/p2623391558.jpg"
+      ]
+    }
+  ]
+}

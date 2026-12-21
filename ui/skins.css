@@ -1,0 +1,394 @@
+/* Lumi uses the existing home layout. Both weather layers paint behind the
+   controls, ignore hit testing and stop when the home section is hidden. */
+html[data-skin="lumi-rain"] #home.skin-backdrop {
+  position:relative;
+  isolation:isolate;
+  /* The eyes are at 62% × 30% in the 1846 × 852 artwork. Align the
+     illustration outside the fixed 930px form without moving the form. */
+  background-image:linear-gradient(95deg,#030d19a1 4%,#08152c88 59%,#040e1a0d 88%),var(--skin-picture);
+  background-position:center,calc(62% + min(29vw, 620px - 12vw)) 32%;
+  background-size:cover,max(148vw, 217vh) auto;
+}
+@media (max-width:1279px) {
+  html[data-skin="lumi-rain"] #home.skin-backdrop {
+    /* At compact widths leave the search area dark and reveal Lumi below it. */
+    background-color:#071322;
+    background-image:linear-gradient(#071322 0%,#071322 var(--art-top),#071322cc calc(var(--art-top) + 70px),#08152c28 calc(var(--art-top) + 210px)),var(--skin-picture);
+    --art-top:clamp(228px, 17vh + 115px, 314px);
+    background-size:cover,max(136vw, 217vh - 540px) auto;
+    background-position:center,calc(62% + 6vw) var(--art-top);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-skin="lumi-rain"] :is(#home,.skin-demo[data-page=home]).skin-backdrop:not([hidden])::before,
+  html[data-skin="lumi-rain"] :is(#home,.skin-demo[data-page=home]).skin-backdrop:not([hidden])::after {
+    content:"";
+    position:absolute;
+    z-index:-1;
+    inset:0;
+    pointer-events:none;
+  }
+  html[data-skin="lumi-rain"] :is(#home,.skin-demo[data-page=home]).skin-backdrop:not([hidden])::before {
+    background:
+      radial-gradient(ellipse 1px 7px at 14% 40%,#dcfaffc9,transparent) 0 0/131px 263px,
+      radial-gradient(ellipse 1px 5px at 70% 80%,#c2f6ff9c,transparent) 0 0/73px 187px,
+      radial-gradient(ellipse 1.2px 9px at 52% 20%,#ffffffa1,transparent) 0 0/197px 341px;
+    mask-image:linear-gradient(90deg,#000,rgba(0,0,0,.25) 28%,rgba(0,0,0,.35) 74%,#000);
+    animation:lumi-rainfall 3.6s linear infinite;
+  }
+  html[data-skin="lumi-rain"] :is(#home,.skin-demo[data-page=home]).skin-backdrop:not([hidden])::after {
+    background:radial-gradient(ellipse 20% 38% at 99% 32%,#ffb24e49,transparent),
+      radial-gradient(ellipse 18% 24% at 4% 88%,#58e6ff35,transparent),
+      radial-gradient(circle at 9% 21%,#fff4bcba 1px,#fcaa6c40 3px,transparent 14px),
+      radial-gradient(circle at 92% 76%,#ffefc4ad 1px,#ffac7059 2px,transparent 12px);
+    animation:lumi-afterglow 5.8s ease-in-out alternate infinite;
+  }
+}
+@keyframes lumi-rainfall {to{background-position:0 789px,0 374px,0 1364px}}
+@keyframes lumi-afterglow {from{opacity:.27}to{opacity:1}}
+
+/* All selectors and paint operations are local. Themes supply only colors,
+   dimensions and embedded images validated before reaching this stylesheet. */
+html[data-skin-tinted] {
+  --surface: color-mix(in srgb,var(--bg) 30%,#20252b);
+  --soft: color-mix(in srgb,var(--accent) 9%,#1b2128);
+  --deep: color-mix(in srgb,var(--accent) 15%,#0a121a);
+  --line: color-mix(in srgb,var(--accent) 12%,#262e36);
+  --skin-glow: radial-gradient(ellipse 70% 83% at 80% 0%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 78%),
+    radial-gradient(ellipse 58% 75% at 3% 96%,color-mix(in srgb,var(--accent) 6%,transparent),transparent);
+}
+html[data-skin-tinted] button.primary { color:var(--skin-ink); }
+html[data-skin-tinted] button.primary:hover { background:color-mix(in srgb,var(--accent) 89%,white); }
+html[data-skin-tinted] :is(#bar,.module-bar,#sideBar) { background-color:color-mix(in srgb,var(--bg) 38%,#191e24); border-color:var(--line); }
+html[data-skin-tinted] .wf-root { --wf-accent:var(--accent); --wf-line:var(--line); --wf-panel:var(--surface); }
+html[data-skin-tinted] .wf-toolbar { background-color:color-mix(in srgb,var(--bg) 87%,transparent); }
+html[data-skin-tinted] .view:not(.skin-backdrop) { background-image:var(--skin-glow); }
+html[data-skin-tinted] :is(#settings,#media):not(.skin-backdrop) { background-color:var(--surface); }
+:is(#home,#result,#localLibrary,#browser,#sites,#store,#settings,#media,#companion,.skin-demo).skin-backdrop {
+  background-image:linear-gradient(var(--skin-shade),var(--skin-shade)),var(--skin-picture);
+  background-position:center;
+  background-size:cover;
+  background-repeat:no-repeat;
+}
+.view.skin-backdrop :is(.search-title,.sourceTitle,.local-caption,.extension-heading,.extension-installed,#browserHint,.results>.row) {
+  text-shadow:0 1px 4px #0009;
+}
+/* Use a masked, non-interactive ring. Native image decoding preserves all
+   animation frames and no border changes a card's measured size or video fit. */
+html[data-skin-card] :is(.wf-card,.skin-demo-card)::before,
+html[data-skin-window] :is(.projector,.skin-demo-window)::before {
+  content:"";
+  position:absolute;
+  z-index:1;
+  inset:0;
+  pointer-events:none;
+  border-radius:inherit;
+  box-sizing:border-box;
+  mask:linear-gradient(white,white) content-box,linear-gradient(white,white);
+  mask-composite:exclude;
+  background-position:center;
+  background-size:cover;
+  background-repeat:no-repeat;
+}
+html[data-skin-card] :is(.wf-card,.skin-demo-card)::before {
+  padding:var(--skin-card-width);
+  background-color:var(--skin-card-color);
+  background-image:var(--skin-card-image,none);
+}
+html[data-skin-window] :is(.projector,.skin-demo-window)::before {
+  padding:var(--skin-window-width);
+  background-color:var(--skin-window-color);
+  background-image:var(--skin-window-image,none);
+}
+html[data-skin-card] :is(.wf-card,.skin-demo-card) { border-color:var(--skin-card-color); }
+html[data-skin-window] .projector::after { box-shadow:none; }
+
+/* The preview determines the height. Long collections scroll independently
+   so the selected skin and the apply action stay in view. */
+#skins { padding:clamp(18px,4.2vh,46px) clamp(20px,2.6vw,84px) 22px; }
+#skins:focus { outline:0; }
+.skin-heading { margin-bottom:clamp(16px,3vh,28px); }
+.skin-heading #skinTitle { margin:0; }
+.skin-heading button { font-size:13px; }
+#skinCount { color:var(--sub); font-size:13px; margin:4px auto 0 3px; }
+#skinPanel {
+  display:grid;
+  grid-template-columns:minmax(0,43fr) minmax(0,57fr);
+  gap:clamp(16px,2vw,30px);
+}
+#skinPanel[aria-busy=true] { cursor:progress; }
+#skinCards {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(clamp(155px,13vw,224px),1fr));
+  grid-auto-rows:clamp(104px,min(14vw,18vh),216px);
+  align-content:start;
+  gap:clamp(10px,1.6vh,16px);
+  contain:size;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent;
+  padding:3px;
+  margin:-3px;
+}
+.skin-card {
+  min-width:0;
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  align-items:flex-end;
+  overflow:hidden;
+  padding:0;
+  color:#f9fbff;
+  background:var(--swatch-base);
+  border-radius:13px;
+  box-shadow:0 0 0 1px #c0dfff33;
+  outline-offset:-5px;
+  transition:box-shadow .15s;
+}
+.skin-card:hover { box-shadow:0 0 0 1px #d5efff99; }
+.skin-card[aria-pressed=true] { box-shadow:0 0 0 2px var(--accent); }
+.skin-card:focus-visible { outline:2px solid white; }
+.skin-card > img,.skin-swatch {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center 32%;
+}
+.skin-swatch {
+  /* A pair of lit curves samples the same three hues as the dots below. */
+  background:
+    radial-gradient(ellipse 86% 112% at 75% 140%,var(--swatch-base) 59%,color-mix(in srgb,var(--swatch-accent) 75%,var(--swatch-base)) 72%,transparent 73%),
+    radial-gradient(ellipse 93% 104% at 12% -38%,var(--swatch-base) 65%,var(--swatch-edge) 88%,transparent 89%),
+    radial-gradient(ellipse at 78% 12%,color-mix(in srgb,var(--swatch-accent) 62%,var(--swatch-base)),var(--swatch-base) 74%);
+}
+.skin-card-caption {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  width:100%;
+  gap:10px;
+  padding:34px 16px 13px;
+  background:linear-gradient(transparent,#040910ce 74%);
+}
+.skin-card-caption strong { overflow:hidden; text-overflow:ellipsis; font-size:15px; font-weight:600; text-shadow:0 1px 4px #000a; }
+.skin-colors { display:flex; padding-left:4px; }
+.skin-colors i { width:15px; height:15px; border-radius:50%; margin-left:-4px; border:1px solid #fff7; }
+.skin-colors i:nth-child(1) { background:var(--swatch-base); }
+.skin-colors i:nth-child(2) { background:var(--swatch-edge); }
+.skin-colors i:nth-child(3) { background:var(--swatch-accent); }
+.skin-current,.skin-card.store-fresh::before {
+  position:absolute;
+  top:10px;
+  left:12px;
+  display:flex;
+  align-items:center;
+  gap:5px;
+  padding:3px 8px;
+  background:#070e18cc;
+  border-radius:6px;
+  font-size:12px;
+  color:#f5fcff;
+}
+.skin-current svg { color:var(--swatch-accent); width:14px; height:14px; }
+.skin-card.store-fresh::before {
+  content:"NEW";
+  left:auto;
+  right:12px;
+  color:#30220a;
+  background:#ffda7b;
+  font:800 11px/16px "Segoe UI",sans-serif;
+}
+
+.skin-window {
+  container-type:inline-size;
+  border-radius:15px;
+  overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--line),#9fbbd9 18%);
+  box-shadow:0 14px 40px #03091338;
+}
+.skin-window-bar,.skin-brand,#skinPages,.skin-footer { display:flex; align-items:center; }
+.skin-window-bar {
+  background:#181d22;
+  border-bottom:1px solid var(--line);
+  padding:0 2cqw;
+  gap:2cqw;
+}
+html[data-skin-tinted] .skin-window-bar { background-color:color-mix(in srgb,var(--bg) 38%,#191e24); }
+.skin-brand { gap:8px; white-space:nowrap; }
+#skinPages { flex:1; justify-content:space-between; }
+#skinPages button {
+  color:#bfcbd4;
+  border-radius:0;
+  border-bottom:2px solid transparent;
+  padding:0 .8cqw;
+  height:clamp(42px,6cqw,54px);
+  font-size:clamp(12px,1.52cqw,14px);
+  outline-offset:-3px;
+}
+#skinPages button[aria-pressed=true] { color:var(--accent); border-color:currentColor; }
+.skin-footer { gap:16px; justify-content:space-between; margin-top:clamp(14px,2.6vh,23px); }
+.skin-footer > div { min-width:0; }
+#skinName,#skinCaption { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#skinCaption { color:var(--sub); font-size:13px; margin-top:3px; }
+#skinApply { min-width:120px; }
+#skinApply:disabled { background:var(--deep); color:var(--accent); opacity:1; }
+#skinStatus { color:#ffa39c; margin-top:10px; overflow-wrap:anywhere; }
+
+/* The reduced page shares the real background shade, theme tokens and
+   native border masks. Scale the sample content to the available window. */
+.skin-demo {
+  position:relative;
+  isolation:isolate;
+  container-type:size;
+  display:grid;
+  grid-template:minmax(0,1fr)/minmax(0,1fr);
+  place-items:center;
+  height:clamp(268px,min(60cqw,100vh - 274px),calc(100vh - 240px));
+  overflow:hidden;
+  user-select:none;
+  pointer-events:none;
+  background-color:var(--bg);
+  background-image:var(--skin-glow,none);
+}
+html[data-skin-tinted] .skin-demo:is([data-page=settings],[data-page=player]):not(.skin-backdrop) { background-color:var(--surface); }
+html[data-skin="lumi-rain"] #skinPreview[data-page=home].skin-backdrop {
+  background-image:linear-gradient(95deg,#030d19a1 4%,#08152c88 59%,#040e1a0d 88%),var(--skin-picture);
+  background-size:cover,max(145cqw,585px) auto;
+  background-position:center,calc(62% + 24cqw) 32%;
+}
+.skin-demo > div {
+  width:78%;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:1em;
+  font-size:clamp(9px,min(1.52cqw,3.24cqh),14px);
+  line-height:1.5;
+}
+.skin-demo svg { width:1.3em; height:1.3em; }
+.skin-demo .sample-home { width:72%; transform:translateY(-7%); gap:.86em; }
+html[data-skin="lumi-rain"] .skin-demo .sample-home { width:65%; margin-right:15%; }
+.sample-motto { color:var(--accent); letter-spacing:.12em; }
+.sample-motto::before { content:"✦"; margin-right:.65em; color:#ffdb8f; }
+.sample-title { font-size:1.85em; margin-right:auto; letter-spacing:.04em; }
+.sample-home > b { margin-top:1.2em; }
+.sample-row,.sample-search,.sample-source,.sample-entry { display:flex; align-items:center; gap:.7em; }
+.sample-chip,.sample-source,.sample-action {
+  font-size:.9em;
+  white-space:nowrap;
+  padding:.5em .9em;
+  border-radius:.48em;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:#c9d5dd;
+}
+.sample-source { padding:.8em 1.1em; }
+.sample-source svg,.sample-search svg,.sample-entry svg:first-child { color:var(--accent); }
+.sample-action { color:var(--skin-ink,#0b2924); font-weight:650; background:var(--accent); border:0; padding:.65em 1.6em; }
+.sample-search {
+  background:var(--surface);
+  padding:.58em .65em .58em 1.2em;
+  border-radius:.85em;
+  color:var(--sub);
+  border:1px solid var(--accent);
+  box-shadow:0 .5em 2em #0002;
+  font-size:1.05em;
+}
+.sample-search .sample-action,.sample-entry svg:last-child { margin-left:auto; }
+.sample-entry {
+  border-radius:.68em;
+  border:1px solid var(--line);
+  background:var(--surface);
+  padding:1.15em 1.5em;
+}
+.sample-entry svg:last-child { color:var(--sub); }
+.skin-demo .sample-library { width:89%; }
+.sample-gallery { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1em; }
+.sample-tile,.skin-demo-window {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border-radius:.7em;
+  background:var(--surface);
+  border:1px solid var(--line);
+  box-shadow:0 1em 2em #02081047;
+}
+.sample-tile img,.skin-demo-window img { display:block; width:100%; height:100%; object-fit:cover; }
+.sample-tile img { height:min(26cqw,47cqh); }
+.sample-tile b { display:block; padding:1em; }
+.skin-demo[data-page=companion] .sample-tile img { height:13cqw; }
+.skin-demo[data-page=companion] .sample-tile:first-child { border-color:var(--accent); color:var(--accent); }
+.skin-demo .sample-player { width:min(72cqw,124cqh); }
+.skin-demo-window { width:100%; aspect-ratio:16/9; }
+.skin-demo-window svg {
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  width:4em;
+  height:4em;
+  padding:1.1em;
+  background:#061222aa;
+  color:white;
+  border-radius:50%;
+}
+.sample-seek { flex:1; height:.3em; border-radius:4px; background:linear-gradient(to right,var(--accent) 34%,#86919c77 34%); }
+@container (max-width:730px) {
+  .skin-brand b { display:none; }
+}
+@container (max-width:550px) {
+  .skin-brand { display:none; }
+  #skinPages { display:grid; grid-template-columns:repeat(5,1fr); }
+  #skinPages button { height:34px; }
+  .skin-demo > div,.skin-demo .sample-home { width:87%; }
+  .sample-chip:last-child,.sample-search > span:first-of-type { display:none; }
+  .sample-gallery { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .sample-tile:last-child { display:none; }
+}
+@media (max-height:700px) {
+  #skins { padding-block:14px; }
+  .skin-heading { margin-bottom:14px; }
+  .skin-footer { margin-top:14px; }
+  #skinCards { grid-auto-rows:clamp(96px,17vh,118px); }
+  .skin-card-caption { padding:22px 12px 9px; }
+  .skin-current { top:7px; }
+}
+@media (min-width:800px) {
+  /* Keep small collections grouped and give the preview the rest of the space. */
+  #skinPanel:not(:has(.skin-card:nth-child(5))) {
+    grid-template-columns:minmax(0,35fr) minmax(0,65fr);
+  }
+  #skinPanel:not(:has(.skin-card:nth-child(5))) #skinCards {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-auto-rows:minmax(108px,1fr);
+    align-content:stretch;
+  }
+  #skinCards .skin-card:nth-child(3):last-child {
+    grid-column:1/-1;
+  }
+  .skin-card-caption strong { white-space:nowrap; }
+}
+@media (max-width:1119px) {
+  .skin-colors { display:none; }
+  .skin-card-caption { padding:32px 10px 10px; }
+  .skin-card-caption strong { font-size:14px; }
+}
+@media (max-width:799px) {
+  #skinPanel { grid-template-columns:minmax(0,1fr); }
+  #skinCards { contain:none; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:96px; max-height:214px; }
+  .skin-card-caption { padding:22px 10px 8px; }
+  .skin-card-caption strong { font-size:13px; }
+  .skin-colors { display:none; }
+}
+@media (max-width:560px) {
+  #skins { padding:14px; }
+  .skin-heading { gap:4px; }
+  .skin-heading button { padding:7px; }
+  .skin-heading i,#skinCount { display:none; }
+  .skin-heading #skinTitle { margin-right:auto; }
+  #skinCards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #skinApply { min-width:auto; padding:9px 14px; }
+}

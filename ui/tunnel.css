@@ -1,0 +1,85 @@
+#companion[data-room-fullscreen]{position:fixed;inset:0;z-index:12;background:#050910}
+#companion[data-entrance]{overflow:hidden;background:#040810}
+#companion[data-entrance] #roomHud{visibility:hidden;pointer-events:none}
+#companion[data-entrance] #roomStage{z-index:3;pointer-events:none}
+#companion[data-entrance=loading] #roomStage{opacity:0}
+#companion[data-entrance=zoom] #roomStage{box-shadow:0 0 2px 2px #ddfff8,0 0 48px #66ffeabb,0 0 120px #39a9ff6b}
+#companion[data-entrance] .room-surface{opacity:0;visibility:hidden!important}
+.room-surface{transition:opacity .42s}
+#companion[data-preview] .fixedRoom.cinema{width:100%;height:100%;aspect-ratio:auto}
+#companion[data-preview] .fixedRoom.cinema::before,#companion[data-preview] .screen-off{display:none}
+
+#roomTunnel,.room-mirrors,.room-rail,.room-reflection,.room-gleam{position:absolute;inset:0}
+#roomTunnel{
+  z-index:2;isolation:isolate;overflow:hidden;pointer-events:none;
+  background:linear-gradient(#08223135,#04162370),var(--vista) center / cover #081622;
+}
+/* All four walls share one local image. The camera moves by one chamber
+   each cycle, so even a long load has no visible seam at the near plane. */
+.room-mirrors{perspective:610px;perspective-origin:50% 50%;background:radial-gradient(#bfffff42,#000b15 24%)}
+.room-rail{
+  inset:12%;transform-style:preserve-3d;
+  animation:room-flight 980ms linear infinite;will-change:transform
+}
+.room-reflection{transform-style:preserve-3d}
+.room-reflection>div{
+  position:absolute;left:0;top:0;transform-origin:0 0;
+  background:#07131e;overflow:hidden
+}
+.room-reflection>.top,.room-reflection>.bottom{width:100%;height:540px;transform:rotateX(-90deg)}
+.room-reflection>.bottom{top:100%}
+.room-reflection>.left,.room-reflection>.right{height:100%;width:540px;transform:rotateY(90deg)}
+.room-reflection>.right{left:100%}
+.room-reflection>div::before,.room-reflection>div::after{
+  content:"";position:absolute;inset:0;
+  background:var(--vista) center / cover;
+}
+.room-reflection>.top::before{transform:scaleY(-1)}
+.room-reflection>.left::before{transform:scaleX(-1)}
+.room-reflection>div::after{
+  background:linear-gradient(var(--angle,180deg),#051527cc 0%,#10434d47 34%,#07182f59 66%,#66fff42f);
+  border:1px solid #9aeaff9e;box-shadow:inset 0 0 14px #3eeeee8c,inset 0 0 78px #060e23;
+}
+.room-reflection>.left,.room-reflection>.right{--angle:90deg}
+.room-gleam{
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse 12% 1px,#e7ffffdd,#5de8ff55 68%,transparent),
+    radial-gradient(ellipse 19% 10%,#e6ffffc9,#45fceb53 16%,transparent 82%),
+    radial-gradient(ellipse 78% 66%,transparent 34%,#06192c56 66%,#020a18eb),
+    linear-gradient(0deg,#030914e6,transparent 33%,transparent 72%,#020d18a1);
+}
+.room-gleam::before{
+  content:"";position:absolute;inset:43% 43%;background:var(--vista) center / cover;
+  box-shadow:0 0 1px 1px #aefffc,0 0 21px #61ffe6,0 0 80px #4ee8ff81;
+}
+.room-gleam i{position:absolute;left:50%;top:50%;width:1px;height:1px}
+.room-gleam i::after{
+  content:"";position:absolute;width:14vmax;height:1px;
+  background:linear-gradient(90deg,transparent,#b1eaf8b0,#fff);
+  animation:room-spark .89s var(--delay) cubic-bezier(.47,0,.95,.55) infinite
+}
+.room-threshold{
+  position:absolute;bottom:10%;left:8%;right:8%;text-align:center;
+  color:#f4ffff;text-shadow:0 1px 8px #001c30,0 0 16px #082030;
+}
+.room-threshold strong{display:block;font-weight:500;font-size:clamp(18px,3.4vh,36px);letter-spacing:.24em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-threshold span{display:inline-flex;align-items:center;gap:12px;color:#c5f8f6;letter-spacing:.26em;font-size:12px}
+.room-threshold span::before,.room-threshold span::after{content:"";width:52px;height:1px;background:linear-gradient(90deg,transparent,#8df8ea)}
+.room-threshold span::after{transform:scaleX(-1)}
+#companion[data-entrance=zoom] .room-threshold{opacity:0;transition:opacity .24s}
+.room-entry-tools{position:absolute;right:22px;top:20px;display:flex;gap:10px;z-index:4}
+.room-entry-tools button{
+  color:#e0f9fd;background:#081320bd;border:1px solid #ccf7fc4d;
+  padding:7px 14px;border-radius:24px;backdrop-filter:blur(9px);font-size:13px;
+}
+.room-entry-tools button:hover{color:#b6fff0;background:#143e44df;border-color:#9dffe5a8}
+.room-entry-tools button:focus:not(:focus-visible){outline:none}
+.room-entry-tools kbd{padding:1px 5px;font:11px/1.3 "Segoe UI",sans-serif;color:#c2d8e0;border:1px solid #b4ebec66;border-radius:4px}
+@keyframes room-flight{from{transform:translateZ(0)}to{transform:translateZ(540px)}}
+@keyframes room-spark{from{transform:translateX(4vmax) scaleX(.09);opacity:0}35%{opacity:.87}to{transform:translateX(64vmax) scaleX(1)}}
+@media(prefers-reduced-motion:reduce){
+  .room-rail,.room-gleam i::after{animation:none}
+  .room-gleam i{display:none}
+  .room-surface{transition:none}
+}
