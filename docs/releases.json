@@ -1,0 +1,39 @@
+{
+  "signed": {
+    "format": "lumigarden-releases-v1",
+    "repo": "l395624064/LumiGarden",
+    "releases": [
+      {
+        "tag_name": "v2.0.0-beta.59",
+        "prerelease": true,
+        "published_at": "2026-12-21T14:08:58.613Z",
+        "body": "免费商城支持独立检查更新和按需下载，优化资源预览、换肤卡片和导入确认。",
+        "assets": [
+          {
+            "name": "LumiGarden-2.0.0-beta.59-setup-x64.exe",
+            "size": 4548096,
+            "digest": "sha256:e66978fd09e88cefe8c871525b405dd1e55666d327924eb95796ee4dfe20f49e",
+            "state": "uploaded",
+            "browser_download_url": "https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.59/LumiGarden-2.0.0-beta.59-setup-x64.exe"
+          }
+        ]
+      },
+      {
+        "tag_name": "v2.0.0-beta.58",
+        "prerelease": true,
+        "published_at": "2026-12-21T09:46:02.866Z",
+        "body": "光影箱庭 · 单机版",
+        "assets": [
+          {
+            "name": "LumiGarden-2.0.0-beta.58-setup-x64.exe",
+            "size": 13853184,
+            "digest": "sha256:043dbb7a6707dbc5c07d7490b87135bfbab1e1baead9f241f6e8848145c8b170",
+            "state": "uploaded",
+            "browser_download_url": "https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.58/LumiGarden-2.0.0-beta.58-setup-x64.exe"
+          }
+        ]
+      }
+    ]
+  },
+  "signature": "3doEdfT6dL+iTGC3taJ5nHh6uEPn1Joms2UdsGOZAAR7nkTskgbho/wTLGZAXA2FKbODrrymRy4aWCZTrb8rBA=="
+}

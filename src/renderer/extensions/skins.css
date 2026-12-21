@@ -357,18 +357,36 @@ html[data-skin="lumi-rain"] .skin-demo .sample-home { width:65%; margin-right:15
   .skin-current { top:7px; }
 }
 @media (min-width:800px) {
+  /* Reserve real space for the header, preview tabs and apply action, including
+     when a short window or a wider preview changes their dimensions. */
+  #skins { display:grid; grid-template-rows:auto minmax(0,1fr); }
+  #skinPanel { grid-template-rows:minmax(0,1fr); }
+  .skin-preview-pane,.skin-window { display:flex; flex-direction:column; min-width:0; }
+  .skin-window { min-height:240px; }
+  .skin-window-bar,.skin-footer,.skin-choices,#skinStatus { flex:none; }
+  .skin-demo { height:60cqw; min-height:175px; }
+
   /* Keep small collections grouped and give the preview the rest of the space. */
   #skinPanel:not(:has(.skin-card:nth-child(5))) {
     grid-template-columns:minmax(0,35fr) minmax(0,65fr);
   }
+  /* A lone theme used to stretch a 1fr row to the height of the preview. */
+  #skinPanel:has(.skin-card):not(:has(.skin-card:nth-child(3))) {
+    grid-template-columns:clamp(218px,23vw,330px) minmax(0,1fr);
+  }
   #skinPanel:not(:has(.skin-card:nth-child(5))) #skinCards {
     grid-template-columns:repeat(2,minmax(0,1fr));
-    grid-auto-rows:minmax(108px,1fr);
-    align-content:stretch;
+    grid-auto-rows:max-content;
   }
-  #skinCards .skin-card:nth-child(3):last-child {
-    grid-column:1/-1;
+  #skinPanel:not(:has(.skin-card:nth-child(3))) #skinCards {
+    grid-template-columns:minmax(0,1fr);
   }
+  #skinPanel:not(:has(.skin-card:nth-child(5))) .skin-card {
+    width:100%;
+    min-height:108px;
+    aspect-ratio:3/2;
+  }
+  #skinPanel:not(:has(.skin-card:nth-child(3))) .skin-card { aspect-ratio:16/9; }
   .skin-card-caption strong { white-space:nowrap; }
 }
 @media (max-width:1119px) {

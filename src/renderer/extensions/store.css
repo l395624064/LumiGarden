@@ -21,9 +21,38 @@
 .store-card[data-state=update] .store-resource-state{color:#ffdf98;background:#3c290de8}
 .store-card:is([data-state=installed],[data-state=downloaded]) .store-resource-state{color:#92f8da;background:#092e2ae8}
 .store-empty{grid-column:1/-1;flex-wrap:wrap;justify-content:center;padding:25px 0;gap:12px}
-dialog.store-confirm.exchange[open]{width:min(410px,94vw);overflow:auto}
-.store-confirm-detail{display:grid;gap:6px;overflow-wrap:anywhere;background:var(--deep);padding:14px;border-radius:10px}
-.store-confirm .row{gap:10px}
+/* This step only describes one resource. Keep its height independent of the scrollable import review. */
+dialog.store-confirm{
+  width:min(448px,94vw);height:fit-content;max-height:calc(100dvh - 32px);padding:0;overflow:auto;
+  border:1px solid color-mix(in srgb,var(--accent) 15%,var(--line));border-radius:18px;
+  background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--accent) 8%,transparent),transparent 62%),var(--surface);
+  box-shadow:0 20px 90px #0009;overscroll-behavior:contain;overflow-wrap:anywhere
+}
+.store-confirm-head{padding:17px 18px 14px 22px;gap:9px}
+.store-confirm-head>svg{width:20px;height:20px;color:var(--accent)}
+.store-confirm-close{padding:7px;border-radius:50%;color:var(--sub)}
+.store-confirm-body{padding:0 22px 18px}
+.store-confirm-detail{display:flex;align-items:center;gap:13px;padding:13px;
+  background:#0b111559;border:1px solid #ffffff12;border-radius:12px}
+.store-confirm-symbol{display:grid;flex:none;place-items:center;width:48px;height:48px;border-radius:11px;
+  background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+.store-confirm-symbol svg{width:25px;height:25px}
+.store-confirm-summary{display:grid;min-width:0;gap:3px;color:var(--sub);font-size:13px}
+.store-confirm-summary strong{font-size:17px;line-height:1.4;color:var(--text)}
+.store-confirm-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:16px 0 5px;color:var(--text);font-size:13px}
+.store-confirm-meta svg{width:15px;height:15px;color:var(--sub)}
+.store-confirm-meta span+svg{margin-inline:3px}
+.store-confirm-meta span+svg+span{color:var(--accent)}
+.store-confirm-note,.store-confirm-sites{font-size:13px;line-height:1.65;color:var(--sub)}
+.store-confirm-sites{margin-top:10px;max-height:23vh;overflow:auto}
+.store-confirm-actions{justify-content:flex-end;gap:10px;padding:14px 22px 17px;border-top:1px solid var(--line);flex-wrap:wrap}
+.store-confirm-actions button{padding:8px 18px;min-height:40px}
+.store-confirm-actions .outline{min-width:80px}
+@media (max-width:365px){
+  .store-confirm-head,.store-confirm-body,.store-confirm-actions{padding-inline:14px}
+  .store-confirm-actions button{padding-inline:11px}
+  .store-confirm-symbol{width:38px;height:38px}
+}
 .store-grid{--tile:min(100%,clamp(244px,15cqw,310px));display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile),1fr));gap:clamp(12px,1cqw,20px)}
 /* Fill the last track on a single full row without stretching a filtered solo card. */
 @container store (max-width:2020px){.store-grid:has(>.store-card:nth-child(5)){grid-template-columns:repeat(auto-fit,minmax(var(--tile),1fr))}}
@@ -113,8 +142,7 @@ dialog.store-confirm.exchange[open]{width:min(410px,94vw);overflow:auto}
 .store-trial{position:absolute;right:10px;top:12px;background:#30304fe8;color:#e7d9ff}
 .extension-actions{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end}
 .extension-actions button,#extensionUpdates{font-size:12px;padding:5px 9px}
-.extension-confirm.exchange{width:min(410px,94vw);height:auto;gap:14px}
-.extension-confirm.exchange[open]{display:grid;grid-template-rows:auto}
+dialog.extension-confirm.exchange[open]{width:min(410px,94vw);height:fit-content;overflow:auto}
 .extension-confirm p{overflow-wrap:anywhere;line-height:1.6}
 .extension-confirm .row{justify-content:flex-end}
 
