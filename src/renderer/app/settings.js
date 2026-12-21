@@ -260,7 +260,7 @@ function showPlans(report){
       ['查找与换源',plan.sourceAttempts+' 次'],['搜相似',p.similarLimit+' 条'],['演示窗口',plan.startCount+' 路'],
       ['截图保留',plan.wallLimit+' 张'],['截图间隔',plan.wallMinSeconds+'–'+plan.wallMaxSeconds+' 秒'],['定时跳转',plan.jumpMinutes+' 分 / '+plan.jumpPercent+'%']]);
     more.append(node('small','hint','以下保留原选择'));
-    addRows(more,[['磁链',magnetLabels[p.magnetAction]],['一键弹出',plan.quickOpen?'当前可见':'关'],
+    addRows(more,[['磁链',magnetLabels[p.magnetAction]],['一键弹出',plan.quickOpen?'当前可见，再点下一批':'关'],
       ['剧场预演',flag(plan.showGuide)],['沉浸预演',flag(plan.roomGuide)],['沉浸全屏',flag(plan.roomFullscreen)],
       ['随机起播',flag(plan.randomStart)],['定时跳转',flag(plan.jumpEnabled)],['随机截图',flag(plan.wallRandom)]]);
     el.append(apply,more);

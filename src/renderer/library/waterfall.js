@@ -1081,6 +1081,7 @@
     }
 
     function applyFilters() {
+      options.onFilterChange?.();
       limit = pageSize;
       const scrolled = host.getBoundingClientRect().top < toolbar.getBoundingClientRect().top - 1;
       refresh();

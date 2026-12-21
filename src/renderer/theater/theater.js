@@ -902,6 +902,7 @@ const theater=(()=>{
       if(focus===id){focus=order[0];if(mode==='music'&&focus!=null&&!paused&&!obscured())pickSong(slots.get(focus));}
       if(mode==='free'&&direction==='random'&&slots.size>=4)clearPlacement();
       if(!slots.size){
+        for(const page of pages.values()){page.quickCursor=null;page.quickEpoch=Symbol();}
         stageMuted=false;
         showIntro.finish();paused=false;hidden=false;focus=null;mode='free';resetSpin();layouts.destroy();
       }

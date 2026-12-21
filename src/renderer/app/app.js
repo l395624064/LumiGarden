@@ -579,6 +579,7 @@ async function search(opts,profile,historyId){
       page.waitFrom=null;
       page.emptyBatches=3;
       toast(error);
+      return false;
     }finally{
       more.disabled=bottom.disabled=false;
       bottom.textContent='继续加载';
@@ -605,6 +606,7 @@ async function search(opts,profile,historyId){
   page.tagRequests=new Set();
   setProgress(page,{items:[],statuses:[]});
   page.flow=Waterfall.mount(root,{
+    onFilterChange:()=>{page.quickCursor=null;page.quickEpoch=Symbol();},
     decorate:personal?(card,item)=>storeUi.mark(card,'favorites',item.id):undefined,
     personal,sortLabel:personal?'最近收藏':opts.board?'榜单顺序':opts.recent?'最近更新':opts.similar?'相似度优先':opts.priority==='auto'?'相关度优先':'默认排序',
     onScreen:(item,source)=>api.float({id,itemId:item.id,itemIds:page.visible,episodeUrl:source?.url,magnetUri:source?.uri}),
