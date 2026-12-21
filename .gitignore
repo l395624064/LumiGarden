@@ -7,3 +7,19 @@ dist/
 .npmrc
 *.pfx
 *.pem
+**/Partitions/
+**/Local Storage/
+**/Session Storage/
+**/IndexedDB/
+**/Cookies
+**/Local State
+**/preferences.json
+**/sites.json
+**/sites.previous.json
+**/watch.json
+**/history.json
+**/site-login-state.json
+**/playlist-capture.json
+**/extensions.json
+*.sqlite
+*.db

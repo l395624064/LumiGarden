@@ -4,11 +4,11 @@
   "private": true,
   "description": "光影箱庭 · LumiGarden · 一起看见，一起成长。",
   "productName": "LumiGarden Source",
-  "main": "main.cjs",
+  "main": "src/main/main.cjs",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
-    "pack": "node pack.cjs",
+    "pack": "node scripts/pack.cjs",
     "verify": "electron . --verify-runtime"
   },
   "dependencies": {

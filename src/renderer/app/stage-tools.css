@@ -1,0 +1,70 @@
+/* The dialog is in the app's top layer, including above a web player. */
+#quickCapacity{width:min(426px,94vw);padding:23px 24px 21px;border:1px solid #5acbb359;border-radius:20px;
+ background:radial-gradient(ellipse 300px 160px at 4% -8%,#18514970,transparent),#141e25;color:#edf8f8;
+ box-shadow:0 24px 88px #0009,0 0 0 4px #60edc906;font-size:14px}
+#quickCapacity::backdrop{background:#030810a3;backdrop-filter:blur(5px)}
+#quickCapacity[open]{animation:capacity-in .2s ease-out}
+@keyframes capacity-in{from{opacity:0;transform:translateY(6px) scale(.98)}}
+.capacity-head,.capacity-foot,.capacity-mark,.capacity-stats>div,#quickCapacity button{display:flex;align-items:center;gap:9px}
+.capacity-mark{background:#65e5cb18;color:#7df2d7;border:1px solid #79eadc30;width:31px;height:31px;justify-content:center;border-radius:10px}
+.capacity-head strong{color:#8debd9;font-size:14px}
+.capacity-head>span:last-of-type{color:#a6b7c5;padding-left:10px;border-left:1px solid #435160;line-height:13px;font-size:12px}
+#quickCapacity .capacity-x{width:28px;height:28px;justify-content:center;margin-left:auto;min-width:0;border:0;background:none;padding:0;color:#b4c7cc}
+#quickCapacity .capacity-x:hover{color:#fff;background:#354150}
+#quickCapacity h2{font-size:21px;letter-spacing:.02em;line-height:1.4;margin:18px 0 13px}
+.capacity-stats{display:grid;grid-template-columns:1fr 1fr;padding:12px 0;border-radius:12px;background:#0c151b;border:1px solid #33444d}
+.capacity-stats>div{justify-content:center;line-height:1.3;gap:6px}
+.capacity-stats>div+div{border-left:1px solid #344652}
+.capacity-stats span,.capacity-stats small{font-size:12px;color:#adbfca}
+.capacity-stats b{font-size:21px;color:#7ee6ce;font-variant-numeric:tabular-nums}
+.capacity-stats>div:first-child b{color:#ffca82}
+#capacityDetail{font-size:13px;line-height:1.75;margin:13px 0 21px;color:#bcced8}
+.capacity-foot{gap:8px;flex-wrap:wrap}
+.capacity-foot label{margin-right:auto;display:flex;gap:6px;align-items:center;color:#bccdd5;cursor:pointer;font-size:12px}
+.capacity-foot input{margin:0;accent-color:#6be6cb}
+#quickCapacity .capacity-foot button{height:36px;border:1px solid #40515d;border-radius:9px;padding:0 15px;font-size:13px;gap:5px;background:#202d38}
+#quickCapacity .capacity-foot .capacity-accept{background:#76e5cc;color:#0c2c2c;font-weight:700;border-color:#8af2da}
+#quickCapacity .capacity-foot button:hover{filter:brightness(1.1)}
+#quickCapacity button:focus-visible{outline:2px solid #a9ddff;outline-offset:2px}
+@media(max-width:410px){.capacity-foot label{width:100%;padding-bottom:8px}.capacity-foot{justify-content:flex-end}}
+@media(prefers-reduced-motion:reduce){#quickCapacity[open]{animation:none}}
+/* Separate the reversible view control from the destructive close action. */
+#stage .projector header{z-index:2;pointer-events:auto}
+#stage .projector.showing-web header,#stage .projector.enlarged header{
+  cursor:default;inset:7px auto auto 50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 12px);
+  display:flex;flex-wrap:nowrap;align-items:center;gap:3px;padding:3px 4px;border-radius:12px;
+  background:linear-gradient(125deg,#123438f7,#0e1821f7 68%);border:1px solid #69e2c9a3;
+  box-shadow:0 3px 16px #03091188,inset 0 1px #fff1;color:#d8fff6;font-size:12px}
+#stage .projector.enlarged header :is(b,strong){display:none}
+#stage .projector.showing-web:not(.enlarged) header{cursor:grab}
+#stage .projector.showing-web header::before,#stage .projector.enlarged header::before{
+  content:"";width:16px;height:19px;flex:none;margin:0 3px;background:url(../images/icon.png) no-repeat center / contain}
+#stage .projector header button{flex:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:8px;min-height:27px;padding:3px 7px}
+#stage .projector header button[hidden],#stage .projector:not(.enlarged) header .screen-restore,
+#stage .projector.enlarged header .screen-expand{display:none}
+#stage .projector header .screen-restore{background:#204640;color:#99f4dc;border:1px solid #5adbc843;min-width:29px}
+#stage .projector header .screen-restore:hover{background:#33665d}
+#stage .projector header .screen-close,#stage[data-enlarged] .projector.enlarged header .screen-close{
+  min-width:29px;min-height:28px;color:#ffd8dc;border:1px solid #f383895e;background:#562e3c;padding:3px 6px;margin-left:1px}
+#stage .projector header .screen-close:hover,#stage[data-enlarged] .projector.enlarged header .screen-close:hover{background:#c83e55;color:white}
+#stage .projector header .screen-close svg{stroke-width:2.3}
+#stage .projector.satellite header{display:flex;width:max-content;max-width:100%;left:auto;right:2px;transform:none;padding:2px;top:2px;pointer-events:none}
+#stage .projector.satellite header>*:not(.screen-close),#stage .projector.satellite header::before{display:none}
+#stage .projector.satellite header .screen-close{pointer-events:auto}
+@container(width < 320px){
+  #stage .projector header button{padding:2px 4px;min-height:23px;gap:2px}
+  #stage .projector header .screen-close{min-width:24px;min-height:24px;padding:1px 3px}
+  #stage .projector header :is(.screen-restore span,.screen-source){display:none}
+  #stage .projector.showing-web header{inset-block-start:4px;gap:2px;padding:2px}
+}
+@container(width < 240px){
+  #stage .projector header :is(.screen-original,.web-switch){display:none}
+}
+@container(width < 130px){
+  #stage .projector.showing-web header::before,#stage .projector header :is(strong,b){display:none}
+}
+.source-gate .source-mask{flex-direction:column;gap:4px;line-height:1.35;padding:3px 8px}
+.source-mask .gate-site{max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#b9c9dd;font-size:11px;font-weight:500}
+.source-mask .gate-task{display:inline-flex;align-items:center;gap:5px;font-size:13px}
+.source-gate:hover .gate-task{color:#aff9e4}
+

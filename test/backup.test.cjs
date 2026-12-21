@@ -1,11 +1,11 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {seal,unseal}=require('../backup.cjs');
-const {configFor,buildPackage}=require('../extensions.cjs');
-const {createTransfer}=require('../transfer.cjs');
-const {portable}=require('../portable-settings.cjs');
+const {seal,unseal}=require('../src/main/settings/backup.cjs');
+const {configFor,buildPackage}=require('../src/main/extensions/extensions.cjs');
+const {createTransfer}=require('../src/main/settings/transfer.cjs');
+const {portable}=require('../src/main/settings/portable-settings.cjs');
 test('私人备份不重用随机数，拒绝口令错误、截断和篡改，解密后使用同一预检',async()=>{
-  const entry=require('../skin-config.cjs').template;
+  const entry=require('../src/main/extensions/skin-config.cjs').template;
   const {bytes}=buildPackage(configFor('skins',[entry]));
   const password='local test only';
   const first=await seal(bytes,password);
