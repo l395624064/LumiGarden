@@ -104,21 +104,140 @@ const theater=(()=>{
     }
   }
   const mainBar=$('stageConsole'),monitor=$('stageMonitor');
-  // Measure the expanded rows, including conditional controls (speed and
-  // quick-open). Use layout widths, independent of the entrance animation.
+  const rail=$('closeRail'),handle=$('closeHandle'),hint=rail.querySelector('.rail-hint'),status=rail.querySelector('.rail-status');
+  let sliding=null,clearing=false,dockWidth=0;
+  // The picker widths are invariant across modes. Measure the
+  // expanded toolbar only when the available width or launch group changes.
   function fitDock(){
-    if(box.hidden||tools.classList.contains('compact'))return;
-    const available=box.clientWidth-14;
-    const width=el=>el.scrollWidth+el.offsetWidth-el.clientWidth;
-    let mainWidth=width(mainBar);
-    if(tools.classList.contains('condensed')){
-      mainWidth+=$('modes').offsetWidth+backdrop.offsetWidth-$('cycleLayout').offsetWidth-$('cycleEffect').offsetWidth;
+    if(box.hidden||tools.classList.contains('compact')){cancelSlide();dockWidth=0;return;}
+    const width=box.clientWidth;
+    if(width!==dockWidth){
+      cancelSlide();
+      dockWidth=width;
+      tools.classList.remove('split','condensed');
+      const available=width-14;
+      const natural=el=>el.scrollWidth+el.offsetWidth-el.clientWidth;
+      if(natural(mainBar)+natural(monitor)>available){
+        tools.classList.add('split');
+        tools.classList.toggle('condensed',natural(mainBar)>available);
+      }
+      box.style.setProperty('--dock-space',tools.offsetHeight+44+'px');
+      box.style.setProperty('--dock-half',tools.offsetWidth/2+'px');
     }
-    tools.classList.toggle('split',mainWidth+width(monitor)>available);
-    tools.classList.toggle('condensed',mainWidth>available);
-    box.style.setProperty('--dock-space',tools.offsetHeight+14+'px');
-    box.style.setProperty('--dock-half',tools.offsetWidth/2+'px');
     placeChoices();
+  }
+  function setTravel(x){
+    rail.style.setProperty('--travel',x+'px');
+    hint.style.opacity=Math.max(0,1-x/19);
+    const ready=!!sliding&&x===sliding.max;
+    rail.classList.toggle('armed',ready);
+    status.textContent=ready?'松开关闭':'';
+  }
+  function cancelSlide(){
+    if(!sliding)return;
+    const {pointer,frame}=sliding;
+    sliding=null;
+    cancelAnimationFrame(frame);
+    if(pointer!=null&&handle.hasPointerCapture(pointer))handle.releasePointerCapture(pointer);
+    rail.classList.remove('moving','armed');
+    setTravel(0);
+  }
+  function beginSlide(pointer,start){
+    if(sliding||clearing||!slots.size||!rail.offsetWidth||tools.classList.contains('split'))return;
+    closeChoices();closeOptions();
+    // Starting from the left is mandatory even during a previous snap-back.
+    rail.classList.add('moving');
+    sliding={pointer,start,max:rail.clientWidth-handle.offsetWidth-2*handle.offsetLeft};
+    setTravel(0);
+    return true;
+  }
+  handle.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0||!beginSlide(e.pointerId,e.clientX))return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+  };
+  handle.onpointermove=e=>{
+    if(sliding?.pointer===e.pointerId)setTravel(cap(e.clientX-sliding.start,0,sliding.max));
+  };
+  handle.onpointerup=e=>{
+    if(sliding?.pointer!==e.pointerId)return;
+    handle.onpointermove(e);
+    const r=rail.getBoundingClientRect();
+    if(e.clientY<r.top-12||e.clientY>r.bottom+12)return cancelSlide();
+    finishSlide();
+  };
+  handle.onlostpointercapture=handle.onpointercancel=e=>{if(sliding?.pointer===e.pointerId)cancelSlide();};
+  handle.onkeydown=e=>{
+    if(e.key!=='ArrowRight')return;
+    e.preventDefault();
+    if(e.repeat||!beginSlide(null,performance.now()))return;
+    function advance(t){
+      if(sliding?.pointer!==null)return;
+      const p=cap((t-sliding.start)/850,0,1);
+      setTravel(p*sliding.max);
+      if(p<1)sliding.frame=requestAnimationFrame(advance);
+    }
+    sliding.frame=requestAnimationFrame(advance);
+  };
+  handle.onkeyup=e=>{if(e.key==='ArrowRight'&&sliding?.pointer===null)finishSlide();};
+  handle.onblur=()=>{if(sliding?.pointer===null)cancelSlide();};
+  window.addEventListener('blur',cancelSlide);
+  function finishSlide(){
+    if(!rail.classList.contains('armed')||!slots.size||obscured())return cancelSlide();
+    cancelAnimationFrame(sliding.frame);
+    sliding=null;
+    void clearScreens();
+  }
+  const delayClose=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function clearScreens(){
+    clearing=true;
+    handle.disabled=true;
+    rail.classList.remove('moving','armed');
+    rail.classList.add('busy');
+    box.classList.add('clearing');
+    status.textContent='收起中';
+    const animations=[];
+    try{
+      const r=handle.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      // Keep live webviews mounted. The native close-all path also cancels
+      // queued quick-open work and disposes hidden and off-screen players.
+      if(motion.matches){
+        const p=$('screens').getBoundingClientRect();
+        const frames=[...slots.values()].map(f=>f.root).filter(root=>root.checkVisibility({visibilityProperty:true}));
+        const gap=Math.min(64,850/Math.max(1,frames.length-1));
+        const target='translate3d(calc('+(x-p.left)+'px - 50%),calc('+(y-p.top)+'px - 50%),0) scale(.025) rotate(10deg)';
+        for(const [i,root] of frames.entries()){
+          animations.push(root.animate([{transform:getComputedStyle(root).transform,opacity:root.style.opacity||1},{transform:target,opacity:0}],
+            {duration:510,delay:i*gap,fill:'both',easing:'cubic-bezier(.55,.03,.68,.72)'}));
+        }
+        await Promise.race([Promise.allSettled(animations.map(a=>a.finished)),delayClose(1600)]);
+      }
+      await api.closeFloats();
+      rail.classList.replace('busy','done');
+      status.textContent='已关闭';
+      if(motion.matches){
+        handle.animate([0,-13,11,-8,5,0].map(a=>({rotate:a+'deg'})),{duration:330});
+        for(const [i,dx] of [-35,-19,0,21,34].entries()){
+          const star=node('span','close-spark','✦');
+          star.setAttribute('aria-hidden','true');
+          star.style.left=x-8+'px';star.style.top=y-9+'px';
+          box.append(star);
+          star.animate([{opacity:0,transform:'scale(.2)'},{opacity:1,offset:.25},
+            {opacity:0,transform:'translate('+dx+'px,'+(-65+Math.abs(dx)*.76)+'px) rotate(95deg) scale(.6)'}],
+            {duration:440,delay:i*29,fill:'both',easing:'ease-out'});
+        }
+      }
+      await delayClose(motion.matches?565:200);
+    }catch(err){toast('关闭小窗失败 · '+err.message);}
+    finally{
+      for(const a of animations)a.cancel();
+      box.querySelectorAll('.close-spark').forEach(el=>el.remove());
+      box.classList.remove('clearing');
+      rail.classList.remove('busy','done');
+      clearing=false;
+      setTravel(0);
+      resize();
+    }
   }
   let picker=null;
   function placeChoices(){
@@ -339,7 +458,8 @@ const theater=(()=>{
     renderTransport();
     $('wallMode').setAttribute('aria-pressed',String(!!wall));
     updateSort();
-    $('speedLabel').hidden=!wall&&!['globe','danmaku'].includes(mode);
+    handle.disabled=clearing||!slots.size;
+    if(!slots.size)cancelSlide();
     box.dataset.mode=wall?'wall':mode;
     describeCycle($('cycleLayout'),'布局',slots.size?names:layoutsOnly,box.dataset.mode);
     wallHost.hidden=!wall||inactive&&!folding;
@@ -559,7 +679,7 @@ const theater=(()=>{
   function draw(t){
     const rafFrame=!!raf;
     raf=0;
-    if(!slots.size||panel())return;
+    if(clearing||!slots.size||panel())return;
     const w=stage.clientWidth,h=stage.clientHeight;
     if(!w||!h)return;
     if(drag&&!drag.spin&&(drag.width!==w||drag.height!==h))finishDrag();
@@ -899,7 +1019,7 @@ const theater=(()=>{
       if(tour?.[0]===id)endTour(false);
       if(lens?.f===f||retreat?.f===f)restoreLens();
       reset(f);f.root.remove();slots.delete(id);order=order.filter(k=>k!==id);
-      if(focus===id){focus=order[0];if(mode==='music'&&focus!=null&&!paused&&!obscured())pickSong(slots.get(focus));}
+      if(focus===id){focus=order[0];if(!clearing&&mode==='music'&&focus!=null&&!paused&&!obscured())pickSong(slots.get(focus));}
       if(mode==='free'&&direction==='random'&&slots.size>=4)clearPlacement();
       if(!slots.size){
         for(const page of pages.values()){page.quickCursor=null;page.quickEpoch=Symbol();}
@@ -1019,6 +1139,9 @@ const theater=(()=>{
   function modeOptions(current=wall?'wall':mode){
     prefs.dataset.for=current;
     $('modeLabel').textContent=names[current]+' · 专属设置';
+    const speed={globe:'星球自转速度',danmaku:'弹幕移动速度',wall:'截图墙滚动速度'}[current];
+    $('speedLabel').hidden=!speed;
+    $('speedLabel').firstElementChild.textContent=speed||'';
     for(const section of prefs.querySelectorAll('[data-for]')){
       section.hidden=section.dataset.for!==current;
       for(const input of section.querySelectorAll('input'))input.disabled=section.hidden;
@@ -1028,6 +1151,7 @@ const theater=(()=>{
   }
   function openOptions(current){
     closeChoices();
+    $('motionSpeed').value=String(rate);
     for(const key in options)$(key).value=options[key];
     for(const key in soundPrefs){
       $(key+'HoverZoom').checked=hoverZoom[key];
@@ -1063,6 +1187,10 @@ const theater=(()=>{
     for(const key in options)if(!$(key).disabled){
       options[key]=$(key).valueAsNumber;
       remember(key,options[key]);
+    }
+    if(!$('speedLabel').hidden){
+      rate=Number($('motionSpeed').value);
+      remember('motionSpeed',rate);
     }
     const modeKey=prefs.dataset.for;
     if(soundPrefs[modeKey]){
@@ -1177,10 +1305,12 @@ const theater=(()=>{
   $('stageMute').onclick=()=>toggleStageMute();
   $('pauseAll').onclick=()=>pauseAll(!paused);
   $('sizeAll').oninput=e=>{finishDrag();scale=e.target.value/100;$('sizeValue').value=e.target.value+'%';configureWall();updateMusic();schedule();};
-  $('motionSpeed').onchange=e=>{rate=Number(e.target.value);configureWall();};
+  if([.5,1,1.5,2].includes(Number(recall('motionSpeed'))))rate=Number(recall('motionSpeed'));
   $('wallMode').onclick=openWall;
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!box.hidden&&!hidden&&!document.querySelector('dialog[open]')){
+      if(sliding)return cancelSlide();
+      if(clearing)return;
       if(drag&&!drag.spin)return finishDrag();
       if(picker)return closeChoices(true);
       if(lens)return restoreLens(true);
@@ -1195,7 +1325,8 @@ const theater=(()=>{
   }
   updateSort();
   const dockObserver=new ResizeObserver(fitDock);
-  for(const el of [box,$('stageLaunch'),routeBadge,$('speedLabel'),$('modes'),backdrop,sort])dockObserver.observe(el);
+  dockObserver.observe(box);
+  new ResizeObserver(()=>{dockWidth=0;fitDock();}).observe($('stageLaunch'));
   new ResizeObserver(schedule).observe(stage);
   function followPlayerLink({id,seq,url}){
     const f=slots.get(id);

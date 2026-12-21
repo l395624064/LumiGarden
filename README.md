@@ -78,9 +78,9 @@
 
 <table>
 <tr>
-<td align="center" width="172"><strong>微信交流群</strong><br><a href="https://raw.githubusercontent.com/l395624064/LanWork/main/assets/wechat-group.png"><img src="https://raw.githubusercontent.com/l395624064/LanWork/main/assets/wechat-group.png" width="128" alt="微信交流群二维码"></a><br><sub><a href="https://github.com/l395624064/LanWork#friends">查看群码有效期 ↗</a></sub></td>
-<td align="center" width="172"><strong>微信赞赏</strong><br><a href="https://raw.githubusercontent.com/l395624064/LanWork/df1e22e5a604eea96c270fc60936f7b751dc6a40/assets/wechat-appreciation-7633e9cd56ab.jpg"><img src="https://raw.githubusercontent.com/l395624064/LanWork/df1e22e5a604eea96c270fc60936f7b751dc6a40/assets/wechat-appreciation-7633e9cd56ab.jpg" width="128" alt="微信赞赏码"></a><br><sub>收款方 · 旺了个财</sub></td>
-<td width="350"><sub>友链</sub><br><a href="https://github.com/l395624064/LanWork"><strong>LanWork · AI 协作工作台 ↗</strong></a><br><br>和队友把各自的 AI 拉进一个群，分派任务，一起验收成果。</td>
+<td align="center" width="210"><strong>微信交流群</strong><br><a href="https://raw.githubusercontent.com/l395624064/LanWork/main/assets/wechat-group.png"><img src="https://raw.githubusercontent.com/l395624064/LanWork/main/assets/wechat-group.png" width="180" alt="微信交流群二维码"></a><br><sub><a href="https://github.com/l395624064/LanWork#friends">查看群码有效期 ↗</a></sub></td>
+<td align="center" width="288"><strong>微信赞赏</strong><br><a href="https://raw.githubusercontent.com/l395624064/LanWork/df1e22e5a604eea96c270fc60936f7b751dc6a40/assets/wechat-appreciation-7633e9cd56ab.jpg"><img src="https://raw.githubusercontent.com/l395624064/LanWork/803a688cfb379c87ce773a60a78deaa744a72cad/assets/wechat-appreciation-view-7633e9cd56ab.svg" width="256" alt="微信赞赏码"></a><br><sub>收款方 · 旺了个财 · <a href="https://raw.githubusercontent.com/l395624064/LanWork/df1e22e5a604eea96c270fc60936f7b751dc6a40/assets/wechat-appreciation-7633e9cd56ab.jpg">查看原图 ↗</a></sub></td>
+<td width="220"><sub>友链</sub><br><a href="https://github.com/l395624064/LanWork"><strong>LanWork · AI 协作工作台 ↗</strong></a><br><br>和队友把各自的 AI 拉进一个群，分派任务，一起验收成果。</td>
 </tr>
 </table>
 

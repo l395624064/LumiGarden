@@ -1,21 +1,23 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.001",
+    "version": "2.0.0-beta.64.002",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "光影剧场连续一键弹出时显示本次追加数量。",
-      "当一整批都没有可播放片源时，再点可继续下一批，不会反复停在同一组卡片。"
+      "切换光影剧场布局时保持工具栏宽度和按钮位置，路数常驻左上角。",
+      "工具栏完整展开时，向右拖动「一键关闭」垃圾桶到底再松开，所有小窗依次收起。未拖到底或按 Esc 可取消。",
+      "星球、弹幕和截图墙共用的速度调节移至「玩法设置」的专属设置。",
+      "包含 001 的连续一键弹出修复。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 1,
-    "display": "beta.64.001",
+    "patch": 2,
+    "display": "beta.64.002",
     "core": {
-      "size": 1136019,
-      "sha256": "29ea37775679b2d60739efdcf997d5c765516de9285f83f4ad8442f04866272d",
-      "tree": "f327b4f648d04c02a981cd313a9637a1f4900d025e820205d7ad4505319badb4"
+      "size": 1138733,
+      "sha256": "d85b9bcce76b33f6aa4443a8c8728de0e8db5cc340d5081edd702da8e2ba1f84",
+      "tree": "c42007513add296b43f91eb9cd0ac6d2bbbb7a7a408c7eb5efb4786e0c7674dc"
     },
     "art": {
       "size": 1959056,
@@ -23,5 +25,5 @@
       "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
     }
   },
-  "signature": "o240jlHK+gveuq9cZ+bQVxGxbYG+n71e0xaNmlz6yorQl8+J2+HDkIqZk6vpEW3S3u9vB5mGU//EaHG3dHa4Cg=="
+  "signature": "ypkG0dXk7MzdZxsOFJbAcWpukkBgI6n/3XZKV8fs6WxMZvpZEJsf57fIkFL9UPH0I6gRFbtGM4fxPZedIqUzBg=="
 }

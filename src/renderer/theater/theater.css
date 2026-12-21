@@ -56,6 +56,28 @@
 #hall{color:#07352f;background:linear-gradient(105deg,#87f1d8,#4dd4bc);box-shadow:inset 0 1px #d6fff775,0 1px 4px #031a1b77}
 #hall svg{fill:currentColor;width:15px}
 #quickOpen{color:#a1ffea;background:#16483f;box-shadow:inset 0 0 0 1px #56d7be80}
+#closeRail{--travel:0px;position:relative;flex:none;width:90px;height:36px;display:flex;align-items:center;border-radius:9px;background:linear-gradient(105deg,#422f2c,#2e2829);box-shadow:inset 0 0 0 1px #98624f;color:#ffd1ac;user-select:none}
+#closeRail::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(var(--travel) + 26px);border-radius:5px;background:linear-gradient(90deg,#ff856315,#ffad763d);transition:width .37s ease}
+#floatTools #closeHandle{position:absolute;left:3px;top:3px;z-index:1;transform:translateX(var(--travel));width:30px;height:30px;padding:0;justify-content:center;cursor:grab;touch-action:none;border-radius:7px;color:#52261f;background:linear-gradient(135deg,#ffd2a8,#ff9b77);box-shadow:inset 0 1px #ffefe290,0 1px 5px #130d0d69;transition:transform .37s cubic-bezier(.23,.87,.28,1.14)}
+#closeHandle svg{overflow:visible}
+#closeHandle .lid{transform-origin:5px 6px;transition:transform .2s}
+#closeHandle:enabled:hover .lid,#closeRail:is(.moving,.busy) .lid{transform:translateY(-1px) rotate(-19deg)}
+#floatTools #closeRail.moving #closeHandle,#closeRail.moving::before{transition:none;cursor:grabbing}
+#closeRail .rail-hint,#closeRail .rail-status{position:absolute;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:550;pointer-events:none}
+.rail-hint{inset:0 2px 0 35px}
+.rail-status{inset:0 34px 0 3px}
+#closeRail:is(.armed,.busy){box-shadow:inset 0 0 0 1px #ffc596,0 0 14px #ff965329}
+#closeRail.done{box-shadow:inset 0 0 0 1px #65debf;background:#193830;color:#96f2d9}
+#floatTools #closeRail.done #closeHandle{background:#82efd0;color:#0a443b;opacity:1}
+#closeRail:has(:disabled):not(.busy,.done){opacity:.5}
+#floatTools.split #closeRail{position:absolute;visibility:hidden;pointer-events:none}
+#theater.clearing #stage{overflow:visible}
+#theater.clearing #stage #screens{clip-path:none}
+#theater.clearing::after{content:'';position:absolute;inset:0;z-index:12;pointer-events:auto;cursor:progress}
+.close-spark{position:fixed;pointer-events:none;z-index:13;font-size:17px;line-height:1;color:#ffd691;text-shadow:0 0 8px #ffad76}
+@media(prefers-reduced-motion:reduce){
+  #floatTools #closeHandle,#closeHandle .lid,#closeRail::before{transition:none}
+}
 #quickOpen[aria-busy=true]{opacity:1;cursor:progress}
 @media(prefers-reduced-motion:no-preference){#quickOpen[aria-busy=true] svg{animation:search-spin .8s linear infinite}}
 #stageMonitor{padding:3px 9px 3px 12px;gap:4px;font-size:12px}
@@ -68,16 +90,15 @@
 #pauseAll svg{stroke-width:3.4}
 #pauseAll[aria-pressed=true] svg{fill:currentColor;stroke-width:2}
 #stageMonitor label,#routeBadge{display:flex;align-items:center;gap:6px;margin-right:6px}
-#routeBadge{color:#afd4d0;gap:4px;border-right:1px solid #49605e;padding-right:10px}
+#routeBadge{position:absolute;left:10px;bottom:calc(100% + 5px);height:25px;min-width:65px;justify-content:center;gap:4px;border-radius:8px;background:#16252b;box-shadow:inset 0 0 0 1px #3f605e,0 3px 9px #07101355;color:#c9dfdf;font-size:12px;padding:0 9px;pointer-events:auto}
 #routeBadge::before{content:'';width:6px;height:6px;margin-right:3px;background:#61e7c8;border-radius:50%;box-shadow:0 0 7px #46eed995}
 #floatTools.idle #routeBadge::before{background:#91a6af;box-shadow:none}
 #floatCount,#sizeValue{font-variant-numeric:tabular-nums;color:#86efda;font-weight:600}
 #floatCount.over-limit{color:#ff737a;font-weight:750}
 #floatCount::after{content:"/" attr(data-limit);color:#d2e4e0}
-#sizeAll{width:104px;margin:0}
-#stageMonitor:has(#speedLabel:not([hidden])) #sizeAll{max-width:80px}
+#sizeAll{width:54px;margin:0}
+#motionSpeed{min-width:80px;padding:5px 8px}
 #sizeValue{min-width:35px;text-align:right}
-#floatTools select{padding:3px 4px;font-size:12px;background:#1c272d;border:1px solid #3b4e57}
 #floatTools.compact{left:auto;right:12px;transform:none;bottom:12px}
 #floatTools.compact #stageMonitor,#floatTools.compact #stageConsole>:not(#stageLaunch){display:none}
 #floatTools.compact #hall::after{content:'显示'}
@@ -92,9 +113,11 @@ body:has(#theater:not([hidden])) #browserArea{margin-bottom:100px}
 #floatTools #stageBackdrop button{padding-inline:11px}
 /* Keep a stable width when the direction picker becomes the shuffle action. */
 #floatTools .stage-picker{gap:4px;height:34px;padding:0 6px 0 9px;border:1px solid #465e67;color:#d2e1e4;background:#24343c;border-radius:8px}
-#floatTools #scramble{min-width:calc(4em + 67px)}
-#scramble:not([aria-expanded]) .sort-label{display:none}
-#scramble:not([aria-expanded]) #sortName::after{content:'排列'}
+#floatTools #scramble,#floatTools #effectToggle{width:60px;justify-content:center;padding:0;gap:2px}
+#floatTools #effectToggle{width:38px;gap:1px;color:#94f6df;border-color:#436e66;background:#16302e}
+#floatTools #effectToggle.active,#floatTools #effectToggle[aria-expanded=true]{background:#20443f;border-color:#55c4ad}
+#floatTools #scramble svg,#floatTools .picker-caret svg{width:12px}
+#floatTools .picker-caret{padding:0;border:0}
 #scramble[aria-expanded] #sortName{color:#94e8d4}
 .picker-caret{padding-left:4px;border-left:1px solid #819ba680;color:#b5e4e0}
 .picker-caret svg{width:15px;stroke-width:2.8}
@@ -119,10 +142,7 @@ body:has(#theater:not([hidden]) #showOptions:not([hidden])) #toast{bottom:auto;t
   #stageConsole{gap:4px;font-size:12px}
   #stageConsole button,#floatTools #stageBackdrop button,#floatTools .stage-picker{padding-inline:6px}
   #stageLaunch button{padding-inline:8px}
-  #floatTools #scramble{min-width:calc(2em + 64px)}
-  #scramble .sort-label,#effectToggle>svg,#scramble:not([aria-expanded]) #sortName::after{display:none}
   #stageMonitor{gap:2px;padding-inline:5px}
-  #sizeAll{width:76px}
 }
 #showOptions{position:absolute;right:max(12px,50% - var(--dock-half,435px));bottom:calc(var(--dock-space) + 6px);width:min(412px,calc(100% - 32px));z-index:9;background:#151e23f7;backdrop-filter:blur(16px);border:1px solid #47625f;pointer-events:auto;padding:14px 18px 18px;border-radius:14px;box-shadow:0 8px 32px #0008}
 #showOptions fieldset{min-width:0;border:1px solid #394e56;border-radius:10px;padding:0 12px;margin:12px 0;background:#0c131944}
