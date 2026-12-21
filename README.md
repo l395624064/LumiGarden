@@ -1,8 +1,8 @@
-<p align="center"><img src="assets/lumi.webp" width="100%" alt="露米撑着伞站在雨夜的光影杂货铺前，橱窗里的电视亮着"></p>
+<p align="center"><img src="assets/starwhale.png" width="100%" alt="LumiGarden · 换个世界，看场电影。露米坐在左下方的露天影院座位上，抱着爆米花，手持可乐，望向右侧银幕中跃出的星鲸。"></p>
 
-<h1 align="center">换个世界，看场电影。</h1>
-<h3 align="center"><img src="assets/brand.svg" width="30" alt="">　LumiGarden 光影箱庭<br>一款支持多窗口播放与 3D 沉浸观影的桌面播放器</h3>
-<p align="center">一场演出，同时看几个机位。<br>一部电影，今晚在海上看，明晚去雨巷看。</p>
+<h1 align="center"><img src="assets/brand.svg" width="32" alt="">　LumiGarden 光影箱庭</h1>
+<h3 align="center">一款支持多窗口播放与 3D 沉浸观影的桌面播放器</h3>
+<p align="center">看演唱会，几个机位一起开。<br>追一部剧，给自己挑个海上列车的靠窗位。</p>
 
 <p align="center">
   <a href="https://github.com/l395624064/LumiGarden/releases/download/v2.0.0-beta.58/LumiGarden-2.0.0-beta.58-win-x64.zip"><img src="assets/get-zip.svg" width="246" alt="下载完整 ZIP，解压即用，344.44 MiB"></a>
@@ -66,8 +66,8 @@
 </details>
 
 <a name="future"></a>
-<h2>未来计划 · 下一站，更多放映室</h2>
-<p align="center"><img src="assets/roadmap.png" width="100%" alt="LumiGarden 未来计划。在线扩展将带来更多沉浸观影场景，光影剧场将增加多窗玩法，还将推出四季主题皮肤，让影片搜索更快更准。"></p>
+<h2>未来计划 · 下一座影院，由想象开场</h2>
+<p align="center"><img src="assets/starlight.png" width="100%" alt="露米双手托起一座全息微缩影院，身后是灯火初上的未来之城。LumiGarden 未来计划。在线扩展将带来更多沉浸观影场景，光影剧场将增加多窗玩法，还将推出四季主题皮肤，让影片搜索更快更准。"></p>
 
 <p align="center"><strong>一起看见，一起成长。</strong><br><em>Watch Together. Grow Together.</em></p>
 
