@@ -186,7 +186,8 @@ function moduleNavigation(){
   syncTabGroup();
   const network=view==='result'&&currentId==='favorites';
   document.documentElement.dataset.currentView=network?'favorites':view;
-  const local=view==='localLibrary';
+  const local=view==='localLibrary',downloads=view==='downloads';
+  $('downloadStorage').setAttribute('aria-pressed',String(downloads));
   const searching=view==='charts'||view==='home'||view==='result'&&!network;
   $('chartTab')?.classList.toggle('selected',view==='charts');
   const chartTab=$('chartTab');
@@ -194,11 +195,11 @@ function moduleNavigation(){
   const tabsVisible=searching&&(chartTab&&!chartTab.hidden||[...pages.values()].some(p=>!p.personal&&!p.concealed));
   $('searchPages').hidden=$('tabs').hidden=!tabsVisible;
   $('newSearch').setAttribute('aria-pressed',String(view==='home'));
-  $('libraryNav').hidden=!network&&!local;
+  $('libraryNav').hidden=!network&&!local&&!downloads;
   $('networkStorage').setAttribute('aria-pressed',String(network));
   $('localStorageButton').setAttribute('aria-pressed',String(local));
-  $('lockLocal').hidden=!local||!protection.enabled;
-  $('showFavorites').classList.toggle('active',network||local);
+  $('lockLocal').hidden=(!local&&!downloads)||!protection.enabled;
+  $('showFavorites').classList.toggle('active',network||local||downloads);
   for(const button of document.querySelectorAll('#bar nav [data-view]')){
     const active=button.dataset.view==='home'?searching:button.dataset.view===view;
     button.classList.toggle('active',active);
@@ -212,7 +213,7 @@ function backFromUtility(){
   if(!isUtility(view))return;
   const {name,id}=contentPage;
   if(name==='result'&&(!pages.has(id)||pages.get(id).concealed)||
-      protection.locked&&(name==='localLibrary'||name==='result'&&id==='favorites'))return returnToSearch();
+      protection.locked&&(name==='downloads'||name==='localLibrary'||name==='result'&&id==='favorites'))return returnToSearch();
   select(name,id);
 }
 // Search links use a temporary browser visit. Keep that origin even when
@@ -237,6 +238,7 @@ function select(next,id){
   if(view==='result'&&pages.has(currentId))pages.get(currentId).scroll=$('result').scrollTop;
   if(next!==view||id&&currentId!==id)theater.leaveWall();
   view=next;
+  window.apiToolsUI?.view(next);
   if(id)currentId=id;
   if(view==='result'&&currentId!=='favorites'){
     lastSearchId=currentId;
@@ -459,7 +461,7 @@ function filters(){
   return opts;
 }
 $('searchForm').onsubmit=e=>{
-  e.preventDefault();const opts=filters();
+  e.preventDefault();if(window.apiToolsUI?.submit())return;const opts=filters();
   if(!opts.keyword)return;
   if(resourceLink(opts.keyword)||/^https?:\/\/[^?#]+\.(?:mp4|webm|m4v|mkv|m3u8)(?:[?#]|$)/i.test(opts.keyword))return openPlayer(opts.keyword);
   if(opts.keyword.length>200)return toast('搜索词最多 200 个字符，播放链接请粘贴到播放器');
@@ -541,7 +543,7 @@ function similarSeed(item){
 }
 async function search(opts,profile,historyId){
   const personal=!!opts.personal;
-  if(!personal&&!opts.board&&!historyId&&!profile&&!visibleSites().some(s=>s.enabled&&(!opts.site||s.id===opts.site)&&s.profiles.some(p=>p.enabled))){select('sites');return toast('请先启用原网站和采集方案');}
+  if(!opts.visual&&!personal&&!opts.board&&!historyId&&!profile&&!visibleSites().some(s=>s.enabled&&(!opts.site||s.id===opts.site)&&s.profiles.some(p=>p.enabled))){select('sites');return toast('请先启用原网站和采集方案');}
   const id=personal?'favorites':crypto.randomUUID();
   const tab=node('div','tab'),wrap=node('div','results'),head=node('div','row'),status=node('div','status'),root=node('div');
   const scopeLabel=profile?.name||(opts.site?sites.find(site=>site.id===opts.site)?.name||'来源站':'所有站');
@@ -602,6 +604,10 @@ async function search(opts,profile,historyId){
   wrap.append(head,status,root,bottom);$('result').append(wrap);
   const page={id,tab,wrap,status,stop,more,bottom,retry,light,offline,choose,historyId,visible:[],total:0,symbol,title,count,state,personal,opts,profile};
   page.warn=warn;page.totals=totals;page.resume=resume;
+  if(opts.visual){
+    for(const b of [stop,more,retry,light,offline,warn,bottom])b.hidden=true;
+    return window.apiToolsUI.results(page,root);
+  }
   decorateFeed(page,head,id);
   page.tagRequests=new Set();
   setProgress(page,{items:[],statuses:[]});
@@ -609,6 +615,7 @@ async function search(opts,profile,historyId){
     onFilterChange:()=>{page.quickCursor=null;page.quickEpoch=Symbol();},
     decorate:personal?(card,item)=>storeUi.mark(card,'favorites',item.id):undefined,
     personal,sortLabel:personal?'最近收藏':opts.board?'榜单顺序':opts.recent?'最近更新':opts.similar?'相似度优先':opts.priority==='auto'?'相关度优先':'默认排序',
+    downloads:!personal?(card,item,controls)=>window.apiToolsUI?.attach(card,id,item,controls):undefined,
     onScreen:(item,source)=>api.float({id,itemId:item.id,itemIds:page.visible,episodeUrl:source?.url,magnetUri:source?.uri}),
     onTag:(item,term,all)=>searchTag(page,item,term,all),
     onNear:item=>nearCard(page,id,item),
@@ -676,6 +683,7 @@ function syncContinuation(p){
   }
 }
 function scheduleContinuation(p){
+  if(p?.opts?.visual)return;
   if(!p||p.continueTimer||p.personal||p.historyId||p.concealed||p.wrap.hidden||
      view!=='result'||pages.get(currentId)!==p)return;
   p.continueTimer=setTimeout(()=>{

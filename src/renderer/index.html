@@ -6,6 +6,7 @@
 <title>光影箱庭 LumiGarden</title>
 <link rel="icon" href="images/icon.png" type="image/svg+xml">
 <link rel="stylesheet" href="app/app.css">
+<link rel="stylesheet" href="tools/api-tools.css">
 <link rel="stylesheet" href="browser/site-login.css">
 <link rel="stylesheet" href="browser/sites-responsive.css">
 <link rel="stylesheet" href="library/waterfall.css">
@@ -35,6 +36,7 @@
 <link rel="stylesheet" href="app/navigation.css">
 <script defer src="library/waterfall.js"></script>
 <script defer src="app/app.js"></script>
+<script defer src="tools/api-tools.js"></script>
 <script defer src="browser/capture-groups.js"></script>
 <script defer src="app/stage-tools.js"></script>
 <script defer src="app/fault-reports.js"></script>
@@ -106,10 +108,12 @@
 <div id="libraryNav" class="module-bar" role="group" aria-label="个人影片库" hidden>
   <button id="networkStorage" title="从在线搜索结果收藏的影片，收藏记录保存在本机"><i data-icon="globe"></i>网络存储</button>
   <button id="localStorageButton" title="已导入的本地 HTML 文件"><i data-icon="folder"></i>本地存储</button>
+  <button id="downloadStorage"><i data-icon="down"></i>下载</button>
   <button id="openLibrary" title="打开本地 HTML 或扫描文件夹、磁盘" aria-haspopup="dialog"><i data-icon="folder"></i>打开本地库</button>
   <button id="lockLocal" hidden><i data-icon="lock"></i>立即锁定</button>
 </div>
 <main>
+ <section id="downloads" class="view" hidden></section>
  <section id="home" class="view">
    <div class="center">
     <p class="tagline">一起看见，一起成长。<span lang="en">Watch Together. Grow Together.</span></p>
@@ -122,6 +126,7 @@
       </div>
     </div>
     <form id="searchForm">
+     <div id="visualTabs" role="group" aria-label="搜索模式" hidden></div>
      <div class="filters">
       <label><select id="scope" aria-label="网站范围"></select></label>
       <label><select id="field" aria-label="匹配字段"><option value="all">综合匹配</option><option value="actor">演员</option><option value="series">系列</option><option value="genre">风格</option><option value="title">片名 / 番号</option></select></label>
@@ -272,6 +277,7 @@
      </select>
    </label>
    <p class="hint">只有点击磁链操作按钮才会唤起外部应用。未安装迅雷时可直接粘贴已复制的磁链。</p>
+   <div id="downloadPreferences" hidden></div>
    <label>搜相似 · 最多显示
      <span><input id="similarLimit" type="number" min="1" max="100" step="1" required> 部</span>
    </label>

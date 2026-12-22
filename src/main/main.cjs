@@ -310,6 +310,7 @@ function clearPlayerQueue(notify=false){
   }
 }
 function libraryLocked(state){
+  tools003?.reset();
   clearPlayerQueue();
   transfers.clear();
   zipImport.clear();
@@ -598,6 +599,7 @@ async function save({id,offline,itemIds}){
     outputs.add(result.path);return result;
   } finally {exporting=null;finished.resolve();}
 }
+let tools003;
 function binary(name){
   const p=path.join(process.resourcesPath,'bin',name+'.exe');
   return fs.existsSync(p)?p:name;
@@ -607,6 +609,16 @@ const components={
   art:fs.existsSync(path.join(__dirname, '../renderer/immersive/scenes/scene.js'))
 };
 function wire(){
+  tools003=require('./tools/api-tools.cjs').createTools({dir:dataDir,visible,
+    defaultDir:path.join(app.getPath('downloads'),'LumiGarden'),binary,storage:safeStorage,nativeImage:require('electron').nativeImage,
+    requireOpen:()=>favorites.requireOpen(),jobFor:id=>jobs.get(id),shell,selectFile:file=>{selectedFile=file;},
+    local:()=>favorites.list().filter(visible).flatMap(row=>[row.cover,...(row.images||[]).slice(0,5)].filter(Boolean)
+      .map(url=>({...row,cached:()=>images.cached(url,row)}))),
+    choose:async defaultPath=>{
+      const result=await dialog.showOpenDialog(win,{defaultPath,title:'选择视频下载目录',properties:['openDirectory','createDirectory']});
+      return result.canceled?null:result.filePaths[0];
+    }});
+  handle('apiTools',q=>tools003.run(q));
   ipcMain.on('clicked-magnet',(e,uri,others)=>browser.externalMagnet(e,uri,others));
   const startShow=ids=>emit('showIntro',ids);
   ipcMain.on('local-screen',(e,title,links,more)=>{
@@ -658,7 +670,10 @@ function wire(){
     const config=watch.set(changes);
     floats.inform();return config;
   });
-  handle('screenControl',arg=>floats.command(arg));
+  handle('screenControl',arg=>{
+    if(arg.cmd==='rotate')return tools003.rotate(floats.windows.get(arg.id)?.item,arg.value);
+    return floats.command(arg);
+  });
   let ownsFullscreen=false;
   function roomFullscreen(enable){
     if(enable===true){
@@ -961,7 +976,7 @@ async function start(){
       for(const [id,urls] of searchOrigins)if(urls.some(u=>site.same(u)||site.origins.includes(new URL(u).origin)))controllers.get(id)?.abort();
       webPlayer.closeSite(site);webScreens.closeSite(site);browser.closeSite(site);images.purge();
     }});
-  protocol.handle('mhimg',req=>new URL(req.url).hostname==='chart'?chartImages.handle(req):images.handle(req));
+  protocol.handle('mhimg',req=>new URL(req.url).hostname==='tools'?tools003.image(req):new URL(req.url).hostname==='chart'?chartImages.handle(req):images.handle(req));
   const mediaSession=session.fromPartition('public-media',{cache:false});
   const playerOptions={bandwidth:()=>watch.get().network||{downloadKbps:0,uploadKbps:0},installed:components.player,ffmpegPath:binary('ffmpeg'),ffprobePath:binary('ffprobe'),cacheDir:path.join(dataDir,'stream-cache'),
     request:publicRequest(mediaSession),
@@ -975,7 +990,7 @@ async function start(){
   wire();
   win.on('close',e=>{
     if(shuttingDown)return;
-    e.preventDefault();shuttingDown=true;
+    e.preventDefault();shuttingDown=true;tools003?.stop();
     for(const controller of controllers.values())controller.abort();
     localScan?.abort();tags.cancel();webPlayer.close();
     exporting?.abort();browser.destroy();

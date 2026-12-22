@@ -921,6 +921,7 @@ const theater=(()=>{
     f.toggle.classList.add('quick-action');f.audio.classList.add('quick-action');
     bar.append(f.toggle,f.audio,f.sliders,f.next,f.quality);
     root.append(video,header,f.notice,bar);
+    window.apiToolsUI?.rotation(f);
     for(const edge of ['n','e','s','w','nw','ne','sw','se']){
       const grip=node('i','resize-edge');
       grip.dataset.edge=edge;
@@ -1040,6 +1041,7 @@ const theater=(()=>{
       if(f.quiet)sound.sync();else sound.prefer(id);
     }
     if(event==='info'){
+      f.rotateInfo?.(data);
       f.name.textContent=f.title=data.title;f.name.title=data.title+' · '+(data.name||'');
       f.source.hidden=data.count<2&&!data.original;
       f.source.title=data.original?'返回常规片源':'片源 '+data.index+' / '+data.count;

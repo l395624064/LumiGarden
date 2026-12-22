@@ -298,6 +298,7 @@ function resetSecurity(){
   $('unlockHours').value=protection.hours;
 }
 function renderProtection(value){
+  if(value.locked)window.apiToolsUI?.lock();
   protection=value;
   const {enabled,locked,hours,expiresAt,persistent}=value;
   $('showFavorites').querySelector('i').replaceChildren(icon(locked?'lock':'star'));

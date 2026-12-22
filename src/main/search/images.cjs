@@ -354,7 +354,11 @@ function createImages({load,posters,concurrency=5,cacheBytes=48*MiB}){
       }});
     }catch{return new Response(null,{status:req.signal?.aborted?499:502});}
   }
-  return {register,clear:()=>allowed.clear(),purge(){posters?.clear();allowed.clear();sources.clear();previews.clear();},handle,original};
+  function cached(url,row){
+    const key=keyFor(url,metadata(row,url));
+    return (previews.get('cover\n'+key)||previews.get('thumb\n'+key)||sources.get(key))?.data;
+  }
+  return {register,cached,clear:()=>allowed.clear(),purge(){posters?.clear();allowed.clear();sources.clear();previews.clear();},handle,original};
 }
 
 module.exports={createImages,renderedCovers,readPosters};

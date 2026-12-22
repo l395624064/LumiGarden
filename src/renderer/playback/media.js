@@ -363,7 +363,10 @@ function stopMainPlayer() {
 };
 $('openFile').onclick = async () => {
   const file = await api.selectFile();
-  if (!file || media.hidden) return;
+  if(file)playLocalSelection();
+};
+function playLocalSelection(){
+  if (media.hidden) return;
   mediaQueue?.detach();
   playback = { local: true };
   $('uri').value = '';

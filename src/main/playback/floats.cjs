@@ -149,7 +149,7 @@ function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=M
   }
   function info(f){
     const web=f.sources[f.index]?.page;
-    send(f,'info',{title:f.item.title,index:f.original?1:f.index+1,count:f.inspect?f.sources.length:regularCount(f),
+    send(f,'info',{rotationKey:f.item.url,title:f.item.title,index:f.original?1:f.index+1,count:f.inspect?f.sources.length:regularCount(f),
       canOriginal:hasOriginal(f)&&!f.original,original:!!f.original,originalMagnet:!!f.originalMagnet,
       quality:f.quality,effective:web?null:f.effective,shuffle:!!f.bag,queueIndex:f.bag?.index,muted:f.muted,available:f.bag?.count,
       primary:f.id===primary,adaptive:!web&&adaptive(f),queued:queue.has(f),queue:f.queueNote||'',

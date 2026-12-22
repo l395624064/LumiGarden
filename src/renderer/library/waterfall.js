@@ -332,14 +332,14 @@
 
     function imageList(item) {
       return unique([item.cover, ...list(item.images)]).filter(url => {
-        if (isWeb(url)) return true;
+        if (isWeb(url)||options.visual&&/^[a-f0-9-]{36}$/.test(url)) return true;
         // Only allow the relative image paths produced by our offline exporter.
         return options.offline && /^\.\/\d+-[^/\\]+\/\d+\.(?:jpe?g|png|webp|gif|avif|bmp)$/i.test(url);
       });
     }
 
     function imageSource(url, kind) {
-      return isWeb(url) && options.imageUrl ? options.imageUrl(url, kind) : url;
+      return (options.visual || isWeb(url)) && options.imageUrl ? options.imageUrl(url, kind) : url;
     }
 
     // The desktop uses an inner scrolling view. Using the document as the
@@ -843,7 +843,7 @@
       card.querySelector('.wf-private')?.remove();
       if(item.private===true)card.append(privateBadge());
       card.querySelector('.wf-similar')?.remove();
-      const similar = button('similar', '搜相似', options.onSimilar ? '在新标签页搜相似片源' : '查找当前库中的相似作品', () => {
+      const similar = button('similar', options.visual?'搜相关':'搜相似', options.onSimilar ? '在新标签页搜相似片源' : '查找当前库中的相似作品', () => {
         if (options.onSimilar) return options.onSimilar(item);
         related = { score: similarScore(item), card, limit };
         back.title = '返回 · 正在查看与「' + title + '」相似的作品';
@@ -852,7 +852,7 @@
       card.append(similar);
       card.querySelector('.wf-author')?.remove();
       const author = typeof item.author === 'string' ? item.author.trim() : '';
-      if (options.onAuthor || author) {
+      if (!options.visual && (options.onAuthor || author)) {
         const byAuthor = button('author', '搜作者', author ? '搜索「' + author + '」的作品' : '从作品页查找作者并搜索', async () => {
           if (!options.onAuthor) return clearFilters(author);
           byAuthor.disabled = true;
@@ -932,7 +932,7 @@
         tagButtons.push(choice);
         attributes.append(choice);
       }
-      if (options.onTag && tagButtons.length) attributes.append(tagScope(entry, tagButtons));
+      if (!options.visual && options.onTag && tagButtons.length) attributes.append(tagScope(entry, tagButtons));
       if (attributes.childNodes.length) meta.append(attributes);
       const origins = el('div', 'origins');
       const links = list(item.sources).length ? item.sources : [{ url: item.url }];
@@ -946,6 +946,9 @@
       card.querySelector('.wf-actions')?.remove();
       card.append(meta);
       if (focusedScope) meta.querySelector(focusedScope.matches('.wf-tag-all') ? '.wf-tag-all' : '.wf-tag-site')?.focus({preventScroll:true});
+      if(options.visual){
+        entry.dirty=false;observer.observe(card);return card;
+      }
       const actions = el('div', 'actions');
       const shares = list(item.shares).map(shareRow).filter(Boolean);
       async function launchScreen(source) {
@@ -960,7 +963,7 @@
           grid.setAttribute('aria-label', '光影播放选集');
           for (const [number, source] of episodes) {
             const choice = button('episode', String(number), '光影播放「' + title + '」第 ' + number + ' 集',
-              () => launchScreen(source));
+              () => { card.dispatchEvent(new CustomEvent('lg-episode',{detail:source.url})); launchScreen(source); });
             choice.dataset.episode = number;
             grid.append(choice);
           }
@@ -1055,6 +1058,7 @@
           screen.setAttribute('aria-expanded', 'false');
         }
         controls.append(screen);
+        options.downloads?.(card,item,controls);
       }
       actions.append(controls);
       card.append(actions);

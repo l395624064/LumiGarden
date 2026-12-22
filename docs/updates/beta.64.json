@@ -1,23 +1,23 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.002",
+    "version": "2.0.0-beta.64.003",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "切换光影剧场布局时保持工具栏宽度和按钮位置，路数常驻左上角。",
-      "工具栏完整展开时，向右拖动「一键关闭」垃圾桶到底再松开，所有小窗依次收起。未拖到底或按 Esc 可取消。",
-      "星球、弹幕和截图墙共用的速度调节移至「玩法设置」的专属设置。",
-      "包含 001 的连续一键弹出修复。"
+      "新增独立 API 包目录，可按需安装下载、以图搜图和文字搜图服务。",
+      "搜索栏支持切换搜图方式，图片结果可筛选并按标签搜相关。",
+      "光影剧场支持单窗旋转，个人影片库增加下载记录和列表模式。",
+      "保留原商城与扩展，服务首次使用须授权。第三方服务有可用性及额度限制。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 2,
-    "display": "beta.64.002",
+    "patch": 3,
+    "display": "beta.64.003",
     "core": {
-      "size": 1138733,
-      "sha256": "d85b9bcce76b33f6aa4443a8c8728de0e8db5cc340d5081edd702da8e2ba1f84",
-      "tree": "c42007513add296b43f91eb9cd0ac6d2bbbb7a7a408c7eb5efb4786e0c7674dc"
+      "size": 1174547,
+      "sha256": "229bafee0df23659ee78a451009e52d183af93797b71d957d5c59d0e071c2014",
+      "tree": "540ed6d5d569538e4fcf7bf411d7bd01c457966f95c62b96a07a47d72a15cb5d"
     },
     "art": {
       "size": 1959056,
@@ -25,5 +25,5 @@
       "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
     }
   },
-  "signature": "ypkG0dXk7MzdZxsOFJbAcWpukkBgI6n/3XZKV8fs6WxMZvpZEJsf57fIkFL9UPH0I6gRFbtGM4fxPZedIqUzBg=="
+  "signature": "hd6yrNOw9oiQyIa8eUqOS73WAcj8O/MZOsS5txW02NvNPCqALUEa5hCKqmSb9rY8fH/Gx+/HhqoJNWlJ+wRiAQ=="
 }

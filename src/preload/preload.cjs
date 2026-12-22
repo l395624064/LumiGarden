@@ -133,7 +133,7 @@ if(process.argv.includes('--interactive-library')){
     packages:arg=>ipcRenderer.invoke('hunter:packages',arg),
     dropPackages:files=>ipcRenderer.invoke('hunter:packages',files.map(f=>webUtils.getPathForFile(f)))
   };
-  for(const op of ['reviewPackages','manageExtension','portableSettings','faultReport','skin','exportPackage','board','chart','watchSettings','network','externalMagnet','declareAge','retryWebsite','roomFullscreen','tuneScreens','float','quickOpen','quickDecision','shuffle','screenControl','jumpNow','captureFrame','closeFloats','companion','companionControl','showWeb','pageAuthor',
+  for(const op of ['apiTools','reviewPackages','manageExtension','portableSettings','faultReport','skin','exportPackage','board','chart','watchSettings','network','externalMagnet','declareAge','retryWebsite','roomFullscreen','tuneScreens','float','quickOpen','quickDecision','shuffle','screenControl','jumpNow','captureFrame','closeFloats','companion','companionControl','showWeb','pageAuthor',
     'siteLogin','localLibrary','protection','protect','unlock','lock',
     'init','privacy','settings','favorite','library','revealLibrary','copyMagnet','saveSites','backupSites','importSites','browser','search','loadMore','webPlayer','pageTags','mixShelf','playlistShelf','captureGroups','restore','cancel','export','abortExport','play','selectFile','pause','stop','reveal','forget','closeResult'])
     api[op]=(value)=>ipcRenderer.invoke('hunter:'+op,value);
