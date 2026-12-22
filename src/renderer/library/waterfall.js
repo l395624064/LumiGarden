@@ -1141,11 +1141,16 @@
         if (helpAnchor && child.contains(helpAnchor)) hideTagHelp();
         if (infoAnchor && child.contains(infoAnchor)) hideInfo();
         proximity?.unobserve(child);
+        if (options.downloads) child.dispatchEvent(new Event('lg-unmounted'));
         grid.removeChild(child);
       }
       let cursor = grid.firstElementChild;
       for (const card of cards) {
-        if (card !== cursor) grid.insertBefore(card, cursor);
+        if (card !== cursor) {
+          const returning = !card.isConnected;
+          grid.insertBefore(card, cursor);
+          if (returning && options.downloads) card.dispatchEvent(new Event('lg-mounted'));
+        }
         else cursor = cursor.nextElementSibling;
         if (showing) proximity?.observe(card);
       }
@@ -1296,6 +1301,7 @@
         thumbnails.disconnect();
         visibility.disconnect();
         for (const entry of byId.values()) {
+          if (options.downloads) entry.card?.dispatchEvent(new Event('lg-unmounted'));
           releaseStrip(entry.media);
           release(entry.media.cover);
         }

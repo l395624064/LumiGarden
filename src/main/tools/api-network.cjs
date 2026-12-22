@@ -226,7 +226,7 @@ function clues(text,vocabulary){
  if(groups.length===1&&groups[0].kind==='外貌与穿着'&&focus.length>=3)return focus.slice(0,4).join(' ');
  return (groups.length>1?terms:terms.slice(0,4)).join(' ')+' film';
 }
-function createQueries({packs,request=transport,now=Date.now,localDownload,toolFallback}){
+function createQueries({packs,request=transport,now=Date.now,localDownload,toolFallback,toolAvailable}){
  const jobs=new Map(),queue=[],busy=new Set(),last=new Map(),active=new Set();
  // Only the host can supply the optional tool. API pack data cannot name or launch executables.
  const local=localDownload&&{token:'local-download',interval:1000};
@@ -273,7 +273,8 @@ function createQueries({packs,request=transport,now=Date.now,localDownload,toolF
   jobs.set(key,task);queue.push(task);pump();return task.promise;
  }
  async function ask(purpose,input,priority=true){
-  const rev=packs.revision(),epoch=generation,services=packs.services(purpose).filter(s=>s.method!=='tool'&&eligible(s,input));
+  const rev=packs.revision(),epoch=generation,allowed=packs.services(purpose);
+  const services=allowed.filter(s=>s.method!=='tool'&&eligible(s,input));
   const tier=s=>s.key||s.access==='registered'?2:s.access==='metered'?1:0;
   const rows=[];
   if(purpose==='download'){
@@ -282,7 +283,7 @@ function createQueries({packs,request=transport,now=Date.now,localDownload,toolF
    input={...input,url};
    // Never race providers for the same card. Avoid charging quotas if the optional tool works.
    const order=services.sort((a,b)=>tier(a)-tier(b)||Number(a.method==='snap')-Number(b.method==='snap'));
-   if(tool)order.splice(order.filter(s=>tier(s)===0).length,0,tool);
+   if(tool&&(!toolAvailable||toolAvailable(allowed,input)))order.splice(order.filter(s=>tier(s)===0).length,0,tool);
    if(local)order.unshift(local);
    for(const s of order){
     const found=await enqueue(s,input,priority);

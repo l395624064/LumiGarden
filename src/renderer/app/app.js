@@ -5,6 +5,8 @@ const paths={
   pin:'M7 3h10m-9 0 1 8-4 4h14l-4-4 1-8M12 15v7',
   moreNav:'M3 11h2v2H3zM11 11h2v2h-2zM19 11h2v2h-2z',
   playlistExport:'M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6',
+  saveVideo:'M12 3v12m-4-4 4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3',
+  saveChecking:'M21 12a9 9 0 1 1-9-9',
   playlist:'M3 5h18M3 10h12M3 15h7M3 20h7m4-7 7 4-7 4Z',
   magnet:'M5 3h5v10a2 2 0 0 0 4 0V3h5v10a7 7 0 0 1-14 0zM5 8h5m4 0h5',
   seed:'M12 21V9M7 14l5-5 5 5M4 8V3h16v5M5 21h14',

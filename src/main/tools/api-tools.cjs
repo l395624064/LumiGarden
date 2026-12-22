@@ -1,7 +1,7 @@
 'use strict';
 const path=require('node:path'),crypto=require('node:crypto');
 const {createPacks}=require('./api-packs.cjs');
-const {publicLink,createQueries,transport,take,tagsOf}=require('./api-network.cjs');
+const {publicLink,createQueries,transport,take,tagsOf,eligible}=require('./api-network.cjs');
 const {downloads}=require('./api-downloads.cjs');
 const {episodeOf,selectEpisode}=require('../playback/watch.cjs');
 const uuid=crypto.randomUUID;

@@ -17,23 +17,45 @@ window.apiToolsUI=(()=>{
   modal.append(foot);document.body.append(modal);modal.showModal();
   return new Promise(resolve=>{modal.onclose=()=>{modal.remove();resolve(modal.returnValue==='ok')}});
  };
- let packs=[],renderMarket=()=>{},epoch=0;
+ let packs=[],renderMarket=()=>{},epoch=0,syncFailed=false;
+ function packageCounts(){
+  return {total:packs.length,pending:packs.filter(p=>!p.installed||p.upgrade).length,
+   updates:packs.filter(p=>p.upgrade).length,listed:packs.filter(p=>!p.unlisted).length,syncFailed};
+ }
  async function catalog(sync=false){
   const ticket=++epoch;
   try{
    let rows=await call(sync?'sync':'list');
-   if(ticket===epoch)packs=rows;
+   if(ticket===epoch){packs=rows;if(sync)syncFailed=false}
   }catch(err){
-   if(sync)toast('API 目录同步失败，保留本地版本');
+   if(sync){syncFailed=true;toast('API 目录同步失败，保留本地版本')}
    if(!packs.length&&sync)await catalog();
   }
   return packs;
  }
+ const seenKey=id=>'lumigarden.api.authorizedPanel.v1.'+id;
+ const viewed=new Set(),arrivals=new Set(),pending=new Set();
+ let panel;
+ function seen(p){
+  if(viewed.has(p.id))return true;
+  try{return localStorage.getItem(seenKey(p.id))===p.installedVersion}catch{return false}
+ }
  async function manage(op,q){
-  const next=await call(op,q);epoch++;packs=next;renderMarket();
+  const next=await call(op,q);epoch++;packs=next;
+  if(['install','remove','rollback'].includes(op)){
+   viewed.delete(q.id);
+   try{localStorage.removeItem(seenKey(q.id))}catch{}
+   if(op==='install')arrivals.add(q.id);else arrivals.delete(q.id);
+   panel=null;
+  }
+  renderMarket(op==='install'?q.id:undefined);
   for(const [el,load] of bindings){if(!el.isConnected)bindings.delete(el);else load()}
  }
- async function configure(p,s){
+ function waiting(button,s){
+  button.setAttribute('aria-busy','true');button.disabled=true;
+  button.textContent=s.method==='tool'?'下载校验中…':'启用中…';
+ }
+ async function configure(p,s,button){
   const q={id:p.id,token:s.token};
   if(s.granted)return manage('revoke',q);
   const box=node('div','lg-fields'),key=node('input'),limit=node('input');
@@ -51,66 +73,180 @@ window.apiToolsUI=(()=>{
   const confirm=await popup('启用 '+s.name,note+'\n'+[s.origin,s.uploadOrigin].filter(Boolean).join(' · '),'同意并启用',box);
   if(!confirm)return;
   if(s.needsKey){if(!key.value.trim())throw Error('请输入密钥');await call('key',{...q,value:key.value.trim()});key.value=''}
-  await manage('grant',{...q,confirmed:true,limit:Number(limit.value)});
+  pending.add(s.token);
+  waiting(button,s);
+  try{await manage('grant',{...q,confirmed:true,limit:Number(limit.value)})}
+  catch(err){
+   pending.delete(s.token);
+   if(button.isConnected){button.textContent='授权';button.removeAttribute('aria-busy')}
+   else if(panel?.id===p.id)renderMarket();
+   throw err;
+  }
+  pending.delete(s.token);
  }
  function market(grid,filter,showAll,redraw){
   renderMarket=redraw;
-  if(!['all','apis'].includes(filter))return;
+  if(!['all','apis'].includes(filter)){panel=null;return}
   if(filter==='apis'&&!packs.length)grid.append(node('p','lg-note','暂无 API 目录，请点击本地扩展旁的刷新按钮。'));
   for(const p of packs){
    if(filter==='all'&&!showAll&&p.installed&&!p.upgrade)continue;
    const card=node('article','store-card lg-package'),body=node('div','store-info'),bar=node('div','row'),cover=node('div','store-art');
-   card.dataset.item=p.id;card.dataset.type='apis';
+   card.dataset.item=p.id;card.dataset.type='apis';cover.dataset.art='api';
    const img=node('img');img.alt=p.name;
    if(p.coverHash)call('cover',{id:p.id,hash:p.coverHash}).then(src=>{img.src=src;cover.classList.add('is-loaded')}).catch(()=>{img.remove()});
-   cover.append(img);body.append(node('h3','',p.name),node('p','',p.description),node('small','lg-note','API 包 · v'+(p.installedVersion||p.version)+' · '+size(p.size)));
+   const count=p.services.filter(s=>s.granted).length;
+   cover.append(img);body.append(node('h3','',p.name),node('p','',p.description),
+    node('small','lg-note','v'+(p.installedVersion||p.version)+' · '+size(p.size)+(p.installed?' · 已授权 '+count+' / '+p.services.length:'')));
    if(!p.installed||p.upgrade)bar.append(action(p.installed?'更新':'免费安装',async()=>{
     if(await popup(p.name,'安装经签名校验的规则。每项服务均需单独启用，工具组件按需下载。','确认安装')){
      await manage('install',{id:p.id,packageHash:p.sha256,confirmed:true});toast('安装完成，请选择并启用服务');
     }
    },'primary'));
    if(p.installed){
-    for(const s of p.services){
-     const row=node('div','lg-grant'),left=node('div');
-     left.append(node('span','',s.name),node('small','lg-note',s.method==='snap'&&s.granted?'剩余 '+s.remaining+' 次':s.method==='tool'?'本机工具 · 按需下载':s.method==='index'?'本机指纹匹配':s.origin));
-     if(s.home)left.append(btn('打开官网 ↗',()=>openUrl(s.home)));
-     const right=action(s.granted?'停用':'授权',()=>configure(p,s),s.granted?'outline':'primary');
-     right.disabled=!p.enabled;row.append(left,right);body.append(row);
-    }
     bar.append(action(p.enabled?'停用包':'启用包',()=>manage('toggle',{id:p.id})));
     if(p.previous)bar.append(action('回退',()=>manage('rollback',{id:p.id})));
     bar.append(action('卸载',async()=>{if(await popup('卸载 '+p.name,'删除本包和授权。已下载影片会保留。','卸载'))await manage('remove',{id:p.id})}));
+    const auth=btn('用户授权',()=>{
+     viewed.add(p.id);
+     try{localStorage.setItem(seenKey(p.id),p.installedVersion)}catch{}
+     grid.querySelector('.lg-auth-close')?.click();
+     panel={id:p.id,filter:0,scroll:0};
+     auth.classList.remove('lg-fresh');auth.querySelector('.lg-new')?.remove();
+     const box=grantPanel(p,count,body,auth);card.append(box);
+     box.querySelector('.lg-auth-close').focus({preventScroll:true});
+    },'primary lg-auth');
+    if(!seen(p)){
+     auth.classList.add('lg-fresh');
+     const badge=node('span','lg-new','NEW');
+     if(arrivals.delete(p.id))badge.classList.add('lg-fly');
+     auth.append(badge);
+    }
+    bar.append(auth);
+    if(panel?.id===p.id)card.append(grantPanel(p,count,body,auth));
    }
    body.append(bar);card.append(cover,body);grid.append(card);
   }
  }
+ function grantPanel(p,count,body,auth){
+  const current=panel,box=node('section','lg-panel'),head=node('div','lg-panel-head'),rows=node('div','lg-services');
+  body.inert=true;box.setAttribute('aria-label',p.name+' · 用户授权');
+  function close(){panel=null;body.inert=false;box.remove();auth.focus({preventScroll:true})}
+  const exit=btn('',close,'outline lg-auth-close','close');exit.setAttribute('aria-label','关闭用户授权');
+  head.append(node('h3','','用户授权'),exit);
+  box.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close()}};
+  const tabs=group(['全部 '+p.services.length,'已授权 '+count,'未授权 '+(p.services.length-count)],current.filter,i=>{
+   current.filter=i;current.scroll=0;drawRows();
+  });
+  box.append(head,node('small','lg-note',p.name+(p.enabled?' · 仅启用你信任的服务':' · 请先启用包')),tabs,rows);
+  rows.onscroll=()=>{current.scroll=rows.scrollTop};
+  function drawRows(){
+   rows.replaceChildren();
+   for(const s of p.services){
+    if(current.filter===1&&!s.granted||current.filter===2&&s.granted)continue;
+    const row=node('div','lg-grant'),left=node('div');
+    const detail=s.method==='snap'&&s.granted?'剩余 '+s.remaining+' 次':s.method==='tool'?'本机工具 · 按需下载':s.method==='index'?'本机指纹匹配':s.origin;
+    left.append(node('span','',s.name),node('small','lg-note',detail));
+    if(s.home)left.append(btn('打开官网 ↗',()=>openUrl(s.home)));
+    const right=action(s.granted?'停用':'授权',()=>configure(p,s,right),s.granted?'outline':'primary');
+    right.disabled=!p.enabled;
+    if(pending.has(s.token)&&!s.granted)waiting(right,s);
+    row.append(left,right);rows.append(row);
+   }
+   if(!rows.childElementCount)rows.append(node('p','lg-note','当前没有对应服务'));
+   if(current.scroll)requestAnimationFrame(()=>{rows.scrollTop=current.scroll});
+  }
+  drawRows();return box;
+ }
  const ready=catalog();
  const bindings=new Map(),byCard=new WeakMap();
- const observe=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){observe.unobserve(e.target);byCard.get(e.target)?.(true)}});
- function attach(card,job,item,controls){
-  if(item.private||!item.url||['小说','漫画','novel','comic'].includes(item.kind))return;
-  const wrap=node('div','lg-save');controls.append(wrap);wrap.hidden=true;let rev=0,episode;
-  card.addEventListener('lg-episode',e=>{episode=e.detail;load(true)});
-  async function load(priority=false){
-   const n=++rev;await ready;
-   if(!wrap.isConnected){bindings.delete(wrap);return}
-   wrap.hidden=true;wrap.replaceChildren();
-   try{
-    const options=await call('lookup',{job,itemId:item.id,episode,priority});
-    if(n!==rev||!wrap.isConnected||!options.length)return;
-    const menu=node('div','lg-download-menu');menu.hidden=true;
-    async function start(s){menu.hidden=true;await call('start',{id:s.id});toast('已加入个人影片库 · 下载')}
-    const button=action('下载',()=>start(options[0]),'outline');
-    button.title=options[0].service+' · '+options[0].quality;wrap.append(button);wrap.hidden=false;
-    if(options.length>1){
-     for(const s of options)menu.append(action(s.service+' · '+s.quality+' · '+s.format,()=>start(s)));
-     const toggle=btn('⌃',()=>menu.hidden=!menu.hidden);toggle.title='选择清晰度和格式';wrap.append(toggle,menu);
-     wrap.onfocusout=e=>{if(!wrap.contains(e.relatedTarget))menu.hidden=true};
-    }
-   }catch{/* A missing or unavailable match must not obstruct playback. */}
+ const observe=new IntersectionObserver(entries=>{
+  for(const e of entries)if(e.isIntersecting){
+   observe.unobserve(e.target);byCard.get(e.target)?.visible();
   }
-  for(const el of bindings.keys())if(!el.isConnected)bindings.delete(el);
-  bindings.set(wrap,load);byCard.set(card,load);observe.observe(card);setTimeout(()=>{if(!rev)load()},220);
+ });
+ function attach(card,job,item,controls){
+  const previous=byCard.get(card);
+  previous?.dispose();
+  if(['小说','漫画','novel','comic'].includes(item.kind))return;
+  const wrap=node('div','lg-save');controls.append(wrap);
+  const button=btn('',()=>start(options[0]),'lg-download');
+  const menu=node('div','lg-download-menu');menu.hidden=true;
+  const toggle=btn('',()=>expand(menu.hidden),'lg-options','up');
+  toggle.title='选择下载来源、清晰度和格式';toggle.setAttribute('aria-label',toggle.title);
+  toggle.setAttribute('aria-expanded','false');toggle.hidden=true;
+  wrap.append(button,toggle,menu);
+  let rev=0,options=[],episode,starting=false,loaded=false;
+  function expand(open){
+   menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+  }
+  wrap.onfocusout=e=>{if(!wrap.contains(e.relatedTarget))expand(false)};
+  wrap.onkeydown=e=>{if(e.key==='Escape'&&!menu.hidden){e.stopPropagation();expand(false);toggle.focus()}};
+  function state(value,tip){
+   wrap.dataset.state=value;
+   button.disabled=value!=='ready';
+   button.setAttribute('aria-busy',String(value==='checking'));
+   button.setAttribute('aria-label',tip);
+   button.title=wrap.title=tip;
+   button.replaceChildren(icon(value==='checking'?'saveChecking':'saveVideo'));
+  }
+  async function start(s){
+   if(!s||starting||!options.includes(s))return;
+   const n=rev;
+   starting=true;button.disabled=toggle.disabled=true;expand(false);
+   try{await call('start',{id:s.id});toast('已加入个人影片库 · 下载')}
+   catch(err){toast(err);if(n===rev)load(true)}
+   finally{starting=false;if(n===rev){button.disabled=false;toggle.disabled=false}}
+  }
+  async function load(priority=false){
+   const n=++rev;
+   expand(false);toggle.hidden=true;toggle.disabled=false;menu.replaceChildren();options=[];
+   state('checking','正在查询下载资源');
+   await ready;
+   if(n!==rev)return;
+   if(!wrap.isConnected){loaded=false;bindings.delete(wrap);return}
+   loaded=true;
+   if(item.private)return state('blocked','隐私内容不提供下载');
+   if(!item.url)return state('blocked','当前作品没有可用链接');
+   if(!episode&&card.querySelector('.wf-episodes'))return state('blocked','请先选择要下载的分集');
+   try{
+    const rows=await call('lookup',{job,itemId:item.id,episode,priority});
+    if(n!==rev)return;
+    if(!rows.length){
+     return state('blocked','暂无可下载的直链');
+    }
+    options=rows;
+    const label=s=>[s.service,s.quality,s.format].filter(Boolean).join(' · ');
+    state('ready','下载 · '+label(options[0]));
+    if(options.length>1){
+     for(const s of options)menu.append(action(label(s),()=>start(s)));
+     toggle.hidden=false;
+    }
+   }catch{if(n===rev)state('blocked','下载查询失败，请检查网络和服务授权')}
+  }
+  function select(e){episode=e.detail;load(true)}
+  function mount(){
+   if(bindings.has(wrap))return;
+   loaded=false;bindings.set(wrap,load);observe.observe(card);
+   setTimeout(()=>{
+    if(byCard.get(card)?.dispose!==dispose)return;
+    observe.unobserve(card);
+    if(!loaded&&bindings.has(wrap))load();
+   },220);
+  }
+  function unmount(){
+   rev++;bindings.delete(wrap);observe.unobserve(card);
+  }
+  function dispose(){
+   unmount();
+   card.removeEventListener('lg-unmounted',unmount);
+   card.removeEventListener('lg-episode',select);card.removeEventListener('lg-mounted',mount);
+  }
+  card.addEventListener('lg-unmounted',unmount);
+  card.addEventListener('lg-episode',select);
+  card.addEventListener('lg-mounted',mount);
+  byCard.set(card,{visible:()=>{if(!loaded)load(true)},dispose});
+  state('checking','正在查询下载资源');
+  mount();
  }
  const input=$('keyword'),container=$('searchForm'),filtersRow=container.querySelector('.filters');
  const hint=input.placeholder,values=['','',''];let mode=0,sample;
@@ -280,7 +416,7 @@ window.apiToolsUI=(()=>{
   });sizing.observe(root)
  }
  function lock(){serial++;clearTimeout(refresh);list.replaceChildren();document.querySelectorAll('.lg-dialog').forEach(d=>d.close());for(const [id,p] of pages)if(p.opts.visual)closePage(id);if(view==='downloads')select('home')}
- return {market,catalog,attach,rotation,results,submit,lock,view(next){
+ return {market,catalog,packageCounts,attach,rotation,results,submit,lock,view(next){
   clearTimeout(refresh);if(next==='settings')call('settings').then(setSettings).catch(toast);
   if(next==='downloads')draw(true);
  }};

@@ -20,15 +20,46 @@
 .lg-lines .lg-tile{display:flex;align-items:center;gap:10px}.lg-lines .lg-details{flex:1}.lg-lines .lg-tile>.row{padding:10px}
 #downloadPreferences{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;border:1px solid #34444d;border-radius:10px}
 #downloadPreferences label{margin:0;display:flex;align-items:center;gap:8px}
-dialog.lg-dialog{max-width:min(430px,92vw);box-sizing:border-box;width:100%;height:auto;max-height:82vh;background:#192126;color:#ecf7fa;border:1px solid #3e535b;border-radius:17px;box-shadow:0 20px 62px #0008;padding:23px;overflow:auto;margin:auto}
+dialog.lg-dialog{max-width:min(430px,92vw);box-sizing:border-box;width:100%;height:fit-content;max-height:82vh;background:#192126;color:#ecf7fa;border:1px solid #3e535b;border-radius:17px;box-shadow:0 20px 62px #0008;padding:23px;overflow:auto;margin:auto}
 .lg-dialog h2{font-size:18px;margin:0}.lg-dialog p,.lg-fields{font-size:14px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-line;color:#bed0da}
 .lg-fields{display:grid;gap:8px;user-select:text}.lg-dialog>.row{justify-content:flex-end;margin-top:20px}
 .lg-dialog::backdrop{background:#061018a8;backdrop-filter:blur(5px)}
 .lg-grant{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 0;border-top:1px solid #35434b;font-size:13px}
-.lg-package .store-info{display:flex;flex-direction:column;gap:8px;min-height:auto;height:auto}.lg-package .store-info h3{margin:0}
-.lg-package .store-info>.row{flex-wrap:wrap;margin-top:auto}.lg-package .store-art img{width:100%;height:100%;object-fit:cover}
-.lg-package button,.lg-save button{font-size:12px;min-height:28px;padding:5px 9px}
-.lg-save{display:flex;position:relative;align-items:stretch}.lg-save[hidden],.lg-download-menu[hidden]{display:none}
+.store-card.lg-package{position:relative;min-height:386px}
+.store-card.lg-package .store-art{aspect-ratio:3/2;max-height:none}
+.lg-package .store-info h3,.lg-panel h3{margin:0;font-size:17px}
+.lg-package .store-info>p{min-height:3.3em;margin:0}
+.lg-package .store-info>.row{flex-wrap:wrap;margin-top:auto;padding-top:9px;gap:6px}
+.lg-package button{font-size:12px;min-height:30px;padding:5px 9px}
+.lg-package .lg-auth{position:relative;margin-left:auto;padding:7px 13px;font-size:13px}
+.lg-package button.lg-fresh{color:#ecfffe;border:2px solid transparent;
+ background:linear-gradient(#16312f,#16312f) padding-box,linear-gradient(115deg,#5fffe0,#8293ff,#ff96cd,#ffd981,#5fffe0) border-box;
+ background-size:100%,250% 100%;animation:lg-shine 2s ease infinite alternate}
+.lg-package .lg-new{position:absolute;right:-6px;top:-10px;font:800 10px "Segoe UI",sans-serif;color:#361f01;background:#ffdb7b;border-radius:4px;padding:1px 4px;pointer-events:none}
+.lg-new.lg-fly{animation:lg-land .95s ease-out}
+@keyframes lg-shine{from{box-shadow:0 0 9px #48f6ca6b;background-position:0,0}to{box-shadow:0 0 13px #a17effa6;background-position:0,100%}}
+@keyframes lg-land{0%{transform:translate(-125px,-220px) scale(.3);opacity:0}45%{transform:translate(-70px,-165px) scale(1.6)}85%{transform:scale(.8)}}
+.lg-package .lg-panel{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;background:var(--surface);padding:14px}
+.lg-panel-head{display:flex;align-items:center;justify-content:space-between}
+.lg-panel-head .lg-auth-close{width:30px;padding:0}
+.lg-panel .lg-segment{display:flex;flex:none}
+.lg-panel .lg-segment button{flex:1;padding:5px 1px}
+.lg-services{overflow:auto;overscroll-behavior:contain;min-height:0}
+.lg-grant>div{min-width:0;overflow-wrap:anywhere}.lg-grant>button{flex:none}
+.lg-grant>button[aria-busy=true]{opacity:1;color:var(--accent);background:var(--soft);cursor:progress}
+.wf-controls .lg-save{flex:none;display:flex;align-items:center;position:relative}
+.wf-controls .lg-save>button{display:grid;place-items:center;width:34px;height:34px;padding:0;position:relative;border:1px solid #4e998b;border-radius:50%;color:var(--wf-accent);background:#163531}
+.wf-controls .lg-download svg{width:20px;height:20px}
+.wf-controls .lg-save>button:enabled:hover{background:#225549;border-color:var(--wf-accent)}
+.wf-controls .lg-save>button:disabled{background:var(--surface);color:#89949e;opacity:1;cursor:not-allowed;border-color:#52616c}
+.lg-save[data-state=blocked] .lg-download::after{content:"";position:absolute;width:22px;height:2px;background:currentColor;box-shadow:0 0 0 1px var(--surface);border-radius:2px;transform:rotate(45deg)}
+.wf-controls .lg-save[data-state=checking]>button{cursor:progress}
+.lg-save[data-state=checking] .lg-download svg{animation:lg-query 1s linear infinite}
+@keyframes lg-query{to{transform:rotate(360deg)}}
+.wf-controls .lg-save .lg-options{width:20px;border-radius:6px;border-color:transparent;background:transparent}
+.wf-controls .lg-save .lg-download-menu button{padding:7px 9px;font-size:12px;text-align:left;white-space:normal;overflow-wrap:anywhere;border-radius:5px}
+.wf-controls .lg-download-menu button:hover{background:#225549}
+@media(prefers-reduced-motion:reduce){.lg-package button.lg-fresh,.lg-new.lg-fly,.lg-save[data-state=checking] .lg-download svg{animation:none}}
 .lg-download-menu{position:absolute;right:0;bottom:100%;padding:5px;z-index:12;background:#162529;box-shadow:0 8px 30px #0009;border:1px solid #35514e;border-radius:8px;width:max-content;max-width:215px;max-height:135px;overflow:auto}
 .lg-download-menu button{display:block;width:100%}
 .projector .lg-turn{display:flex;position:absolute;top:46%;right:3px;flex-direction:column;z-index:19;gap:1px;align-items:stretch;transform:translateY(-50%);transition:transform .24s,opacity .25s;padding:3px;border:1px solid #537371;border-radius:9px;background:#0c1e21eb;pointer-events:auto;max-height:90%;overflow:auto}
