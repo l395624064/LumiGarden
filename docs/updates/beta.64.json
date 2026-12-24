@@ -1,23 +1,24 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.004",
+    "version": "2.0.0-beta.64.005",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "视频卡片常驻圆形下载键。无资源时显示灰色斜线，悬停可查看原因，多来源可展开选择。",
-      "免费商城的 API 包新增用户授权面板，支持逐项确认、筛选和首次使用提示。",
-      "修复安装弹窗留白、卡片拉伸和筛选后下载状态失效，跳过未授权或不适用的本机工具。",
-      "累计包含此前 beta.64 补丁。保留已安装扩展、已有授权及个人配置。"
+      "多站搜索先轮流读取列表，再补全详情。空站未用的名额优先分给已有结果的网站。",
+      "按内存压力收紧并发，释放远离视窗的卡片内容，减少多网站检索时的资源占用。",
+      "添加和编辑网站默认简化。新网站和未修改的预设自动补全列表和解析规则，自定义方案保留原设置。",
+      "站点栏独立一行，支持按标签和命中数筛选。时间、相关度、时长、体积均可双向排序，仅在排序值相同时跨站混排。",
+      "累计包含此前补丁，保留个人配置和已安装扩展。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 4,
-    "display": "beta.64.004",
+    "patch": 5,
+    "display": "beta.64.005",
     "core": {
-      "size": 1177536,
-      "sha256": "f3abc315f454f51707f98ce6bb7a1765a2773af60d355f5b6bf503e7975324b7",
-      "tree": "7f0f28743b67a99ca9bafd487e5bccd5e04624ee2d776bffc9aee89e7ba08b08"
+      "size": 1187511,
+      "sha256": "0906fbf79fdcf74fc2c36dadd743f4280ada3baff2ba6851db6c7ebfea6db401",
+      "tree": "185ffe03607bc11e7f61507594122ee51698667917e56c1c76f548423ede03b3"
     },
     "art": {
       "size": 1959056,
@@ -25,5 +26,5 @@
       "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
     }
   },
-  "signature": "Bn+FrCMlIJCYu3rQpC1gSDw3twmeFegJ8aU7hoBvMETqOi9Evo73K7tw2Ct9OSfo5CZe4f5c5HZW8gMu0Oy6Bg=="
+  "signature": "TJ5eX7VSZOHioT0BFMBtQXvDcc5FMqsZBkIyyRrbRPFZlY5mb5hUQh9wlF0D+/ET27j5PBnzY2elBmsAQRU5DQ=="
 }

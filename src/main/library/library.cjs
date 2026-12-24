@@ -52,6 +52,7 @@ function validateSites(input, ids) {
       return {
         id: String(p.id || randomUUID()), name: String(p.name || '默认方案').trim(), enabled:p.enabled!==false,
         search, recent, templates, include:words(p.include), exclude:words(p.exclude),
+        ...(typeof p.autoRules==='boolean'&&{autoRules:p.autoRules}),
         selectors:Object.fromEntries(['card','link','title','image','next','magnet'].map(k=>[k,String(p.selectors?.[k]||'').trim()])),
         wait:Math.min(15000,Math.max(0,Number(p.wait??1000)||0))
       };
@@ -303,6 +304,7 @@ function collect(items,opts,partial=false) {
     }
     const score=rank(out,group);
     if((partial&&!out.done)||score!==Infinity){
+      if(opts.includeRank&&Number.isFinite(score))out.matchRank=score;
       scores.set(out,score);
       filtered.push(out);
     }

@@ -1,6 +1,6 @@
 'use strict';
 const presets=[
-  ['自动识别', '', 'cards rows online links hidden lazy clean',1000],
+  ['自动识别', '', siteRules.standard.join(' '),1000],
   ['影视卡片', '/search/{q}', 'cards links hidden lazy clean',1400],
   ['博客 / 文章', '/?s={q}', 'cards rows links hidden lazy clean',700],
   ['表格 / 论坛', '', 'rows links hidden clean',1200],
@@ -40,6 +40,7 @@ function openSitePreset(site){
   editSite(existing);
   if(preset && !sites[existing].profiles.some(p=>p.name===preset.profiles[0].name||
       preset.profiles[0].templates.includes('official')&&(!p.search||p.search===preset.profiles[0].search))){
+    $('siteAdvanced').open=true;
     addProfile(preset.profiles[0]);
     $('editorError').textContent='已在原方案后追加内置方案，保存后生效。';
     $('profiles').lastChild.scrollIntoView({block:'nearest'});
@@ -208,17 +209,77 @@ function setupLoginEditor(){
   address.setAttribute('aria-describedby','siteLoginNotice');
   address.oninput=()=>loginNotice();
   const run=(op,button)=>manageSiteLogin({
-    url:$('siteUrl').value.trim(),name:$('siteName').value.trim(),loginUrl:address.value.trim()
+    url:$('siteUrl').value.trim(),name:siteLabel(),loginUrl:address.value.trim()
   },op,button);
   const open=btn('登录',()=>run('open',open),'site-login-open');open.id='siteLoginOpen';
   const clear=btn('清除登录',()=>run('clear',clear),'danger');clear.id='siteLoginClear';
   controls.append(address,open,clear);
   const notice=node('div','site-login-notice');notice.id='siteLoginNotice';notice.setAttribute('role','status');
   panel.append(heading,controls,notice);
-  $('siteUrl').closest('.pair').after(panel);
+  const url=$('siteUrl'),name=$('siteName'),pair=url.closest('.pair');
+  pair.classList.add('site-address');
+  pair.prepend(url.parentElement);
+  url.placeholder='粘贴网站首页或站内搜索页网址';
+  url.inputMode='url';
+  name.required=false;
+  name.placeholder='留空时使用网站域名';
+  name.parentElement.firstChild.textContent='网站名称（选填）';
+  const mode=node('div','site-mode');
+  mode.id='siteMode';
+  const details=node('details','site-advanced');
+  details.id='siteAdvanced';
+  const summary=node('summary','','高级设置');
+  summary.append(node('span','','分组、登录与采集规则'));
+  pair.after(mode,details);
+  details.append(summary,$('siteGroup').parentElement,panel,$('addProfile').parentElement,$('profiles'));
+  $('siteForm').addEventListener('invalid',event=>{
+    for(let el=event.target;el&&el!==details.parentElement;el=el.parentElement)
+      if(el.tagName==='DETAILS')el.open=true;
+  },true);
+  function normalizeAddress(){
+    const raw=url.value.trim();
+    if(!raw)return;
+    const address=/^[^\s/?#:@]+(?:\.[^\s/?#:@]+)+(?::\d+)?(?:[/?#]|$)/.test(raw)?'https://'+raw:raw;
+    if(!URL.canParse(address))return;
+    const parsed=new URL(address);
+    if(!/^https?:$/.test(parsed.protocol)||parsed.username||parsed.password)return;
+    if(url.value!==address){
+      url.value=address;
+      refreshLoginEditor(400);
+    }
+    name.placeholder=parsed.hostname.replace(/^www\./,'');
+  }
+  url.addEventListener('change',normalizeAddress);
+  url.addEventListener('keydown',event=>{if(event.key==='Enter')normalizeAddress();});
+  url.addEventListener('input',()=>{
+    name.placeholder='留空时使用网站域名';
+    const value=url.value.trim();
+    if(URL.canParse(value))name.placeholder=new URL(value).hostname.replace(/^www\./,'')||name.placeholder;
+  });
+  $('profiles').addEventListener('change',updateSiteMode);
   $('siteUrl').addEventListener('input',()=>refreshLoginEditor(400));
 }
 setupLoginEditor();
+function siteLabel(){
+  const url=$('siteUrl').value.trim();
+  return $('siteName').value.trim()||(URL.canParse(url)?new URL(url).hostname.replace(/^www\./,''):'');
+}
+function updateSiteMode(){
+  const mode=$('siteMode'),boxes=[...$('profiles').children];
+  const active=boxes.filter(box=>box.valueOfProfile().enabled);
+  const single=active.length===1?active[0]:null;
+  const auto=active.filter(box=>box.usesAutomatic()).length;
+  const title=!active.length?'未启用采集方案':auto===active.length?'自动识别':auto?'已启用 '+active.length+' 套方案':
+    active.some(box=>box.canAutomate())?'保留自定义规则':'使用专用接口';
+  const info=!active.length?'请在高级设置中启用采集方案。':auto===active.length?
+    '优先使用站内搜索，自动识别卡片、文字列表、封面和播放页。详情缺少资源时再深入检查。':
+    auto?'仅自动方案补全规则，其余方案按原设置执行。':
+    active.some(box=>box.canAutomate())?'沿用已保存的设置。开启自动补全可扩大搜索范围，关闭后恢复原规则。':'由已配置的接口提供搜索结果。';
+  const heading=node('div','site-mode-heading');
+  heading.append(node('strong','',title));
+  mode.replaceChildren(heading,node('span','',info));
+  for(const box of boxes)box.showRules(box===single?heading:null);
+}
 function currentGroup(){
   const value=$('siteGroupFilter').value;
   return value.startsWith('g:')?value.slice(2):null;
@@ -274,7 +335,7 @@ function renderSites(){
   // Market badges track all visible sites, independently of the current group.
   const available=[...sites.keys()].filter(i=>!privacyHidden||!sites[i].private);
   const visible=storeUi.ordered('sites',available,i=>sites[i].id).filter(i=>members.has(sites[i]));
-  if(!visible.length)list.append(node('p','hint',currentGroup()===null?'添加网站，选择采集模板后即可搜索。':'本组暂无网站。'));
+  if(!visible.length)list.append(node('p','hint',currentGroup()===null?'填写网站地址即可开始搜索。':'本组暂无网站。'));
   for(const [position,index] of visible.entries()){
     const site=sites[index];
     const row=node('div','site'),info=node('div','site-info');
@@ -343,7 +404,7 @@ function inputBox(parent,label,value='',placeholder='',type='text'){
 function checkBox(parent,label,on,description){
   const l=node('label','check',label),i=node('input');i.type='checkbox';i.checked=!!on;l.prepend(i);l.title=description||'';parent.append(l);return i;
 }
-function addProfile(p={}){
+function addProfile(p={},site=sites[editing]||{}){
   const box=node('div','profile'),row=node('div','row');
   const enabled=checkBox(row,'启用',p.enabled!==false);
   const title=node('input');title.type='text';title.value=p.name||'自动识别';title.placeholder='方案名称';title.required=true;
@@ -351,16 +412,20 @@ function addProfile(p={}){
   presets.forEach(([name],i)=>preset.add(new Option(name,i)));
   row.append(title,preset,btn('移除',()=>{
     if($('profiles').childElementCount===1){$('editorError').textContent='每个网站需保留至少一套采集方案';return;}
-    box.remove();
+    box.remove();updateSiteMode();
   },'danger'));
   box.append(row);
-  const toggles={},selected=new Set(p.templates||presets[0][2].split(' '));
+  const ruleSlot=node('div','profile-mode'),picksArea=node('div','manual-rules');
+  box.append(ruleSlot,picksArea);
+  const auto=checkBox(ruleSlot,'自动补全',false,'按网页内容补全搜索和解析规则，关闭可手动设置');
+  const autoLabel=auto.parentElement;
+  const toggles={},selected=new Set(p.templates||siteRules.standard);
   for(const group of new Set(templates.map(t=>t.group))){
     const picks=node('div','picks');picks.append(node('span','',group));
     for(const t of templates.filter(t=>t.group===group)){
       toggles[t.id]=checkBox(picks,t.label,selected.has(t.id),t.description);
     }
-    box.append(picks);
+    picksArea.append(picks);
   }
   const more=node('details');more.append(node('summary','','高级规则与页面选择器'));
   const searchUrl=inputBox(more,'搜索地址 · 留空自动识别平台或站内搜索框',p.search,'例如 /search?q={q} ，{q} 代表搜索词');
@@ -380,14 +445,40 @@ function addProfile(p={}){
     const [label,url,flags,ms]=presets[preset.value];
     title.value=label;searchUrl.value=url;wait.value=ms;
     for(const [id,i] of Object.entries(toggles))i.checked=flags.split(' ').includes(id);
+    auto.checked=preset.value==='0'||flags.split(' ').includes('official');
     preset.value='';
   };
-  box.valueOfProfile=()=>({
-    id:p.id||crypto.randomUUID(),name:title.value.trim(),enabled:enabled.checked,search:searchUrl.value.trim(),recent:recent.value.trim(),
+  const id=p.id||crypto.randomUUID();
+  const rawProfile=()=>({
+    id,name:title.value.trim(),enabled:enabled.checked,search:searchUrl.value.trim(),recent:recent.value.trim(),
     include:inc.value.split(/[,，]/).filter(Boolean),exclude:exc.value.split(/[,，]/).filter(Boolean),wait:Number(wait.value),
     templates:Object.keys(toggles).filter(k=>toggles[k].checked),
     selectors:Object.fromEntries(Object.entries(selectors).map(([key,i])=>[key,i.value]))
   });
+  auto.checked=siteRules.automatic(site,{...rawProfile(),autoRules:p.autoRules});
+  box.canAutomate=()=>siteRules.supports(rawProfile());
+  box.usesAutomatic=()=>auto.checked&&box.canAutomate();
+  box.showRules=heading=>{
+    const available=box.canAutomate();
+    (heading||ruleSlot).append(autoLabel);
+    autoLabel.hidden=!available;
+    ruleSlot.hidden=!!heading||!available;
+    picksArea.hidden=box.usesAutomatic();
+  };
+  box.valueOfProfile=()=>{
+    const result=rawProfile();
+    if(p.templates?.length===result.templates.length&&p.templates.every(k=>result.templates.includes(k)))
+      result.templates=[...p.templates];
+    // Untouched profiles round-trip without writing a newer set of flags.
+    if(box.canAutomate() && (typeof p.autoRules==='boolean'||auto.checked!==siteRules.automatic(site,result)))
+      result.autoRules=auto.checked;
+    return result;
+  };
+  auto.onchange=()=>{
+    if(!auto.checked)$('siteAdvanced').open=true;
+    updateSiteMode();
+    auto.focus({preventScroll:true});
+  };
   const testRow=node('div','row');testRow.style.marginTop='12px';
   const term=node('input');term.placeholder='输入关键词试搜 3 部';term.type='text';
   const address=$('siteUrl').value;
@@ -406,7 +497,7 @@ function addProfile(p={}){
       editSite(sites.findIndex(site=>site.id===draft.id),draft);
     },'outline'));
   },'outline','search'));
-  box.append(testRow);$('profiles').append(box);
+  box.append(testRow);$('profiles').append(box);updateSiteMode();
 }
 function editSite(index,raw){
   editing=index;const site=raw||sites[index]||{};
@@ -415,16 +506,18 @@ function editSite(index,raw){
   $('editorError').textContent='';$('editTitle').textContent=index<0?'添加网站':'编辑网站';
   $('siteGroup').value=site.group||(index<0?currentGroup():'')||'';
   $('siteName').value=site.name||'';$('siteUrl').value=site.url||'';
+  $('siteName').placeholder='留空时使用网站域名';
+  $('siteAdvanced').open=false;
   $('siteLoginUrl').value=site.loginUrl||'';
   refreshLoginEditor();
   $('profiles').replaceChildren();
-  for(const p of site.profiles||[{}])addProfile(p);
-  $('editor').showModal();resizeBrowser();$('editor').scrollTop=0;
+  for(const p of site.profiles||[{}])addProfile(p,site);
+  $('editor').showModal();resizeBrowser();$('editor').scrollTop=0;$('siteUrl').focus({preventScroll:true});
 }
 function draftSite(){
   const original={...sites[editing]};
   if(original.adapter&&(!URL.canParse($('siteUrl').value)||!original.adapter.hosts.includes(new URL($('siteUrl').value).hostname)))delete original.adapter;
-  return {...original,group:$('siteGroup').value.trim(),name:$('siteName').value,url:$('siteUrl').value,loginUrl:$('siteLoginUrl').value.trim(),
+  return {...original,group:$('siteGroup').value.trim(),name:siteLabel(),url:$('siteUrl').value.trim(),loginUrl:$('siteLoginUrl').value.trim(),
     private:$('sitePrivate').getAttribute('aria-pressed')==='true',
     profiles:[...$('profiles').children].map(p=>p.valueOfProfile())};
 }
@@ -437,6 +530,7 @@ $('siteForm').onsubmit=async e=>{
   try{await storeSites(next);$('editor').close();toast('网站库已保存');}
   catch(e){
     const message=errorText(e);
+    $('siteAdvanced').open=true;
     if(/登录/.test(message)){loginNotice(message,true);$('siteLoginUrl').focus();}
     else $('editorError').textContent=message;
   }

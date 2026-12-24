@@ -56,7 +56,8 @@ function normalizeSites(rows){
     basic(s);strings(s,['url','loginUrl','group']);urlField(s.url);urlField(s.loginUrl,s.url);
     if(!Array.isArray(s.profiles)||!s.profiles.length)throw Error('网站至少需要一套采集方案');
     for(const p of s.profiles){
-      fields(p,['id','name','enabled','search','recent','templates','include','exclude','selectors','wait']);
+      fields(p,['id','name','enabled','search','recent','templates','include','exclude','selectors','wait','autoRules']);
+      if('autoRules' in p&&typeof p.autoRules!=='boolean')throw Error('自动补全必须是布尔值');
       basic(p);strings(p,['search','recent']);urlField(p.search,s.url);urlField(p.recent,s.url);
       if(!Array.isArray(p.templates)||!p.templates.length||p.templates.some(t=>!ids.includes(t)))
         throw Error('请使用手册中列出的采集模板 ID');

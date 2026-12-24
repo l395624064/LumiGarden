@@ -148,7 +148,7 @@ function mergeBackup(sites,backup,ids){
     throw Error('请选择桌面版导出的网站库 JSON 文件');
   const incoming=validateSites(backup.sites,ids);
   const result=structuredClone(sites);
-  const key=p=>JSON.stringify([p.search,p.recent||'',[...p.templates].sort(),[...p.include].sort(),[...p.exclude].sort(),p.selectors,p.wait]);
+  const key=p=>JSON.stringify([p.search,p.recent||'',[...p.templates].sort(),[...p.include].sort(),[...p.exclude].sort(),p.selectors,p.wait,p.autoRules]);
   let added=0,profiles=0,skipped=0,loginUrls=0;
   for(const site of incoming){
     let entry=result.find(s=>s.url===site.url);

@@ -438,3 +438,34 @@
   .wf-toolbar .wf-filter { flex: 1 1 55%; }
   .wf-toolbar .wf-select { flex: 1 1 auto; max-width: 100%; }
 }
+
+/* Search only. The site strip is inserted when the full header scrolls out. */
+.wf-toolbar.wf-search-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; }
+.wf-search-tools .source-rail { width:100%; min-width:0; }
+.wf-search-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.wf-search-row .wf-count { padding:0 4px 0 0; margin:0; white-space:nowrap; }
+.wf-search-row .wf-filter { width:auto; flex:1 1 205px; max-width:420px; }
+.wf-search-tools .wf-topics, .wf-search-tools .wf-order, .wf-search-tools .wf-tag-panel {
+  border:1px solid var(--wf-line); border-radius:9px; background:var(--wf-panel);
+}
+.wf-search-tools .wf-topics {
+  position:relative; padding:0 32px 0 12px; height:34px; max-width:min(190px,48vw);
+  font-size:12px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+}
+.wf-topics::after { content:""; position:absolute; right:12px; top:10px; width:7px; height:7px; border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:rotate(45deg); }
+.wf-topics[aria-expanded=true]::after { transform:rotate(225deg); top:14px; }
+.wf-search-tools .wf-order { display:flex; padding:2px; margin-left:auto; min-width:0; flex-wrap:wrap; }
+.wf-search-tools .wf-sort-key, .wf-search-tools .wf-topic {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:5px clamp(6px,1vw,16px);
+  font-size:12px; color:#bcc8ce; border-radius:6px; min-height:28px;
+}
+.wf-search-tools .wf-sort-key span { font:15px/1 system-ui; }
+.wf-search-tools .wf-tag-panel { display:flex; flex-wrap:wrap; gap:6px; max-height:min(27vh,185px); overflow:auto; overscroll-behavior:contain; padding:10px; }
+.wf-search-tools .wf-topic { background:#75899918; max-width:100%; overflow-wrap:anywhere; }
+.wf-topic span { font-variant-numeric:tabular-nums; opacity:.8; }
+.wf-search-tools :is(.wf-sort-key,.wf-topics,.wf-topic):hover { background:#75899930; }
+.wf-search-tools :is(.wf-sort-key,.wf-topics,.wf-topic)[aria-pressed=true],
+.wf-search-tools .wf-topics[aria-expanded=true] {
+  background:color-mix(in srgb,var(--wf-accent) 16%,#0e1a20); color:var(--wf-accent);
+}
+.wf-search-tools .wf-topics[aria-expanded=true] { border-color:var(--wf-accent); }

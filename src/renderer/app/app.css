@@ -304,3 +304,16 @@ video{width:100%;height:min(52vh,52vw);display:block}#screen:fullscreen video{he
 #componentUpdates #hotInfo{margin:7px 0}
 #hotItems .row{padding:6px 0;border-top:1px solid var(--line);font-size:13px}
 #hotMessage{overflow-wrap:anywhere}
+
+#editor:not(:has(.site-advanced[open])) { width:min(520px,94vw) }
+#editor .site-address { display:block }
+#editor .site-mode { display:grid;gap:4px;margin:16px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--accent) 6%,var(--deep));font-size:13px;line-height:1.6;color:var(--sub);overflow-wrap:anywhere }
+#editor .site-mode strong { color:var(--accent) }
+#editor .site-advanced>summary { cursor:pointer;padding:6px 0;font-size:14px }
+#editor .site-advanced>summary span { color:var(--sub);margin-left:12px;font-size:12px }
+#editor .site-advanced { margin-bottom:14px }
+
+#editor .site-mode-heading { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap }
+#editor .site-mode-heading .check,#editor .profile-mode .check { display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--text);font-size:13px;margin:0 }
+#editor .profile-mode { margin-top:12px }
+#editor .site-mode-heading .check[hidden],#editor .manual-rules[hidden],#editor .profile-mode[hidden] { display:none }

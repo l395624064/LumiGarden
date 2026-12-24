@@ -276,6 +276,7 @@ async function submitSearch(keyword, expanded = false) {
 function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
   const enabled = new Set(options.templates?.length ? options.templates : ['cards', 'rows', 'links', 'hidden', 'lazy', 'clean'])
   const related = options.mode === 'related'
+  const auto = options.autoRules === true && !options.recent
   const online = enabled.has('online')
   const custom = related ? {} : options.selectors || {}
   const detail = related || options.mode === 'detail'
@@ -695,7 +696,7 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
         return { src: /w$/i.test(scale) && size < 48 ? '' : valid(path), size }
       }).filter(v => v.src).sort((a, b) => a.size - b.size)
       const data = img.dataset
-      const large = [data.full, data.large, data.original, data.originalSrc, data.actualsrc, data.hires, data.zoomImage, el.dataset.image].map(valid).find(Boolean)
+      const large = [data.full, data.large, data.original, data.originalSrc, data.actualsrc, data.hires, data.zoomImage, el.dataset.image, ...(auto ? [data.cover,data.poster] : [])].map(valid).find(Boolean)
       const lazy = [data.src, data.lazySrc, data.lazyload, data.echo, data.lazy, data.url, bg(img), bg(el)].map(valid).find(Boolean)
       best ||= large || variants.at(-1)?.src || lazy
       thumb = valid(data.thumb) || variants[0]?.src || lazy || source
@@ -1048,7 +1049,7 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     if (updatedAt) meta.updatedAt = updatedAt
     meta.duration = text(root.querySelector('.duration,.runtime,[itemprop=duration]'))
     if (isDetail) {
-      if (enabled.has('film')) filmMetadata(meta,root)
+      if (auto || enabled.has('film')) filmMetadata(meta,root)
       for (const row of all(root, '.info p,.info li,.meta p,.meta li,.panel-block,.detail p,main p,tr,dl > dt,[data-field]')) {
         const label = row.querySelector('.header,.label,strong,b,th,td:first-child')
         const key = row.matches('dt') ? text(row) : clean(row.dataset.field || text(label) || text(row).split(/[:：]/)[0])
@@ -1242,12 +1243,12 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     let title = clean(label || link?.getAttribute('title') || (caption && link.querySelector('video') ? caption : '') || thumb?.getAttribute('alt') ||
       (isDetail ? document.querySelector('meta[property="og:title"]')?.content || document.title : text(link)) ||
       items[0]?.name || text(root))
-    if (enabled.has('film')) {
+    if (auto || enabled.has('film')) {
       // Keep a category from the title prefix for the homepage fallback.
       // The visible title remains the work name inside the book marks.
       const category = enabled.has('catalog') && title.match(/^[^《》]{0,20}?(电影|電影|电视剧|電視劇|纪录片|紀錄片|动漫|動漫|动画片|動畫片|综艺|綜藝|短剧|短劇)\s*《[^》]+》/)
       if (category && !md.tags.includes(category[1])) md.tags.push(category[1])
-      title = title.match(/《([^》]+)》/)?.[1] || title
+      if (enabled.has('film')) title = title.match(/《([^》]+)》/)?.[1] || title
     }
     const code = enabled.has('film') ? '' : codeFrom(text(root.querySelector('.code,.product-code,.video-number,.photo-info date'))) ||
       codeFrom(title) || (!online && codeFrom(href.split(/[?#]/)[0].split('/').pop())) || codeFrom(items[0]?.name || '')
@@ -1353,9 +1354,22 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     const shelf = options.recent === true && options.mixShelf === true
     if ((!shelf && !onSearch(page)) || page.port) return noResults()
 
-    const links = 'a[href],[data-href],[data-link],[data-url],[data-play-url]'
+    // Only read additional published work links on the configured result page.
+    // They still pass the same origin, path, part and signed-link checks.
+    const expand = auto && enabled.has('hidden') && !custom.card && !custom.link
+    if (expand) {
+      const gate = noResults()
+      if (gate.blocked && all(document,'[role=dialog],.login-mask,.login-modal,.login-container,.captcha-container')
+        .some(n => n.getClientRects().length && /验证|登录|登入/.test(text(n)))) return gate
+      if (all(document,'.no-result,.no-results,.search-empty,[data-empty-results]').some(n =>
+        n.getClientRects().length && /暂无|没有找到|未找到|无相关|no results/i.test(text(n)))) return {...empty(''),noMatches:true}
+    }
+    const links = 'a[href],[data-href],[data-link],[data-url],[data-play-url]' +
+      (expand ? ',[data-video-url],[data-detail-url],[data-watch-url],link[itemprop=url][href],meta[itemprop=url][content]' : '')
     function workUrl(a) {
-      const path = url(a.getAttribute('href')) || url(a.dataset.playUrl || a.dataset.href || a.dataset.link || a.dataset.url)
+      const path = url(a.getAttribute('href')) || url(a.dataset.playUrl || a.dataset.href || a.dataset.link || a.dataset.url) ||
+        (expand && url(a.dataset.videoUrl || a.dataset.detailUrl || a.dataset.watchUrl ||
+          (a.matches('meta[itemprop=url]') ? a.content : '')))
       if (!path) return ''
       const u = new URL(path)
       // Signed links must be published verbatim by a matching card on the
@@ -1399,15 +1413,21 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
         '.author,.count,.play-count' + optional(site.captionSkip))) ui.remove()
       return titleText(el.textContent)
     }
+    const rowRoots = '.result-item,.search-item,.video-card,.card,article,li,[role=listitem]' +
+      (expand && enabled.has('rows') ? ',' + rowSelector + ',[role=row],[itemtype$="/VideoObject"],[itemtype$="/Movie"]' : '')
     const rows = new Map(), visited = new Set()
     let lastTile
     for (const link of all(document, links)) {
       if (rows.size >= 500) break
       let href = workUrl(link)
       if (!href || link.closest(ignore)) continue
+      const additional = expand && !link.matches('a[href],[data-href],[data-link],[data-url],[data-play-url]')
+      if (additional &&
+          (link.closest('head,template,[inert],.search-suggestions,.trending') ||
+           !(link.closest(site.card) || link.closest(rowRoots) || link.closest('main,[role=main],[role=feed]')))) continue
       const root = (custom.card && link.closest(custom.card)) || link.closest(site.card) ||
-        link.closest('.result-item,.search-item,.video-card,.card,article,li,[role=listitem]') || link
-      if (visited.has(root)) continue
+        link.closest(rowRoots) || link
+      if (visited.has(root) || additional && !root.getClientRects().length) continue
       visited.add(root)
       if (root.querySelector('.ad-badge,.ad-mark,[data-ad-id],[rel~=sponsored]' + optional(site.ad))) continue
       const heading = (custom.title && first(root, custom.title)) || first(root, site.title) ||
@@ -1416,18 +1436,20 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
       if (named && !named.closest(ignore)) href = workUrl(named) || href
       const thumbnails = {}
       let cover = '', alt = ''
-      for (const node of all(root, 'img,video[poster],[data-image],[style*="background"]')) {
+      const posters = 'img,video[poster],[data-image],[style*="background"]' +
+        (expand ? ',[data-original],[data-lazy-src],[data-cover],[data-poster],meta[itemprop=thumbnailUrl]' : '')
+      for (const node of all(root, posters)) {
         if (node.closest(ignore + ',.user,.author,[class*="avatar" i]')) continue
         cover = node.matches('video') ? url(node.getAttribute('poster')) : image(node, thumbnails, true)
         if (cover) { alt = titleText(node.getAttribute('alt')); break }
       }
-      const title = titleText(heading?.getAttribute('title')) || caption(heading) ||
-        titleText(link.title) || titleText(link.getAttribute('aria-label')) || alt || caption(link) ||
+      const title = titleText(heading?.getAttribute('title')) || (expand && titleText(heading?.getAttribute('content'))) || caption(heading) ||
+        titleText(link.title) || titleText(link.getAttribute('aria-label')) || (expand && titleText(link.dataset.title || root.dataset.title)) || alt || caption(link) ||
         (root !== link && (cover || root.querySelector('video')) ? caption(root).slice(0,320) : '')
       if (title && root.getClientRects().length) lastTile = root
       const row = rows.get(href)
       if (row) {
-        if (!row.title || heading && title) row.title = title
+        if (!row.title || heading && title && !additional) row.title = title
         if (!row.cover && cover) Object.assign(row, { cover, thumbnails })
         if (!row.author) Object.assign(row, authorInfo(root, false))
         continue

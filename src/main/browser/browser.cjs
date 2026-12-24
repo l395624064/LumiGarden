@@ -121,6 +121,7 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
   ses.on('will-download',e=>e.preventDefault());
   const loaded=new Set();
   const crawlers=new Map();
+  const detailOrigins=new Map();
   const previewIds=new Map(),previewQueue=new Set();
   // Share two hidden renderers across searches and visible cover retries.
   // A busy preview slot must not silently drop a whole page of lazy covers.
@@ -203,7 +204,14 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
   // Share session cookies, but defer image downloads to the visible cards.
   ses.webRequest.onBeforeRequest((req,done)=>{
     const background=crawlers.has(req.webContentsId);
-    done({cancel:popupRequest(req)||background&&['image','media','font'].includes(req.resourceType)||
+    // Hidden detail pages can trigger cascades of third-party script loaders.
+    // Keep first-party endpoints, CDN player libraries and JSONP metadata.
+    // This is a resource filter, not an origin or permission check.
+    const origin=detailOrigins.get(req.webContentsId);
+    const foreignLoader=!!origin&&req.resourceType==='script'&&!withinSite(origin,req.url)&&
+      !/^https?:\/\/[^?#]+\.m?js(?:[?#]|$)/i.test(req.url)&&
+      !/^https:\/\/[^#]*[?&](?:cb|callback|jsonp)=[\w$.]+(?:[&#]|$)/i.test(req.url);
+    done({cancel:foreignLoader||popupRequest(req)||background&&['image','media','font'].includes(req.resourceType)||
       previewIds.has(req.webContentsId)&&['media','font','subFrame'].includes(req.resourceType)});
   });
   let current=null, bounds=null, closed=false, localPage=null;
@@ -229,7 +237,7 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
       view.setBounds({x:0,y:0,width:1366,height:768});
       const id=wc.id;
       crawlers.set(id,null);
-      wc.once('destroyed',()=>crawlers.delete(id));
+      wc.once('destroyed',()=>{crawlers.delete(id);detailOrigins.delete(id);});
     }
     // Detached crawler views must stay alive through navigation and DOM reads.
     loaded.add(view);
@@ -355,7 +363,8 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
     }
     return Buffer.concat(chunks);
   }
-  const renderPage=makePageFactory(createView,wc=>crawlers.get(wc.id),posters.remember,renderList);
+  const renderPage=makePageFactory(createView,wc=>crawlers.get(wc.id),posters.remember,renderList,
+    (wc,origin)=>{if(!wc.isDestroyed()&&crawlers.has(wc.id))detailOrigins.set(wc.id,origin);});
   function makePage(origin,signal,api,approved){
     if(!api)return renderPage(origin,signal,approved);
     // Public JSON endpoints run without a renderer, cookies or cross-site redirects.

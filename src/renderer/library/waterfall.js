@@ -138,8 +138,9 @@
     }
     const hours = text.match(/(\d+)\s*(?:小时|小時|h)/i);
     const minutes = text.match(/(\d+)\s*(?:分|m)/i);
-    return hours || minutes
-      ? Number(hours?.[1] || 0) * 60 + Number(minutes?.[1] || 0)
+    const seconds = text.match(/(\d+(?:\.\d+)?)\s*(?:秒|s)/i);
+    return hours || minutes || seconds
+      ? Number(hours?.[1] || 0) * 60 + Number(minutes?.[1] || 0) + Number(seconds?.[1] || 0) / 60
       : Number.parseFloat(text) || 0;
   }
 
@@ -191,6 +192,48 @@
     };
   }
 
+  // Interleave equal-value groups without repeating merged cards or
+  // changing the order within a source. Never let a missing value beat a real one.
+  function mixResults(rows, key, descending) {
+    function value(row) {
+      if (key === 'relevance') return row.rank;
+      if (key === 'size') return (descending ? row.max : row.min) || null;
+      return key === 'date' ? row.date : row.duration || null;
+    }
+    const bins = new Map();
+    for (const row of rows) {
+      const score = value(row);
+      if (!bins.has(score)) bins.set(score,new Map());
+      const grouped = bins.get(score);
+      const origin = row.item.sources?.[0];
+      const site = origin?.siteId || origin?.name || '';
+      if (!grouped.has(site)) grouped.set(site,[]);
+      grouped.get(site).push(row);
+    }
+    const keys = [...bins.keys()].sort((x,y) => {
+      if (x == null || y == null) return Number(x == null) - Number(y == null);
+      return descending === (key !== 'relevance') ? y - x : x - y;
+    });
+    const out = [];
+    let previous;
+    for (const score of keys) {
+      const grouped = bins.get(score);
+      let active = [...grouped.keys()];
+      if (active.length > 1 && previous === active[0]) active.push(active.shift());
+      for (let n = 0; active.length; n++) {
+        const next = [];
+        for (const id of active) {
+          const bucket = grouped.get(id);
+          out.push(bucket[n]);
+          previous = id;
+          if (bucket.length > n + 1) next.push(id);
+        }
+        active = next;
+      }
+    }
+    return out;
+  }
+
   function mount(root, options = {}) {
     const host = el('section', 'root');
     const toolbar = el('div', 'toolbar');
@@ -237,7 +280,104 @@
     back.hidden = true;
     const reset = button('reset', '清除筛选', '清除筛选', () => clearFilters());
     const loadMore = button('load', '', '加载更多作品', revealMore);
-    toolbar.append(back, count, playable, filter, tags, sources, sort, reset);
+    const searchResults = !!options.searchResults;
+    let criterion = 'date', selectedTag = '';
+    const directions = new Map();
+    let tagToggle, tagPanel, topicRows = [];
+    if (searchResults) {
+      toolbar.classList.add('wf-search-tools');
+      const row = el('div','search-row');
+      const order = el('div','order');
+      order.setAttribute('role','group');
+      order.setAttribute('aria-label','结果排序');
+      const labels = {date:'时间', relevance:'相关度', duration:'时长', size:'体积'};
+      const sortButtons = new Map();
+      function paintOrder() {
+        for (const [key,b] of sortButtons) {
+          const desc = directions.get(key);
+          const label = labels[key] + (desc?'降序':'升序');
+          b.setAttribute('aria-pressed',String(criterion === key));
+          b.setAttribute('aria-label',label);
+          b.title = criterion === key ? label + '，再次点击反向排序' : '按' + label;
+          b.lastChild.textContent = desc?'↓':'↑';
+        }
+      }
+      for (const [key,label] of Object.entries(labels)) {
+        directions.set(key,true);
+        const b = button('sort-key',label,label,()=>{
+          if (key === criterion) directions.set(key,!directions.get(key));
+          criterion = key;
+          paintOrder();
+          applyFilters();
+        });
+        b.dataset.field = key;
+        b.append(el('span'));
+        order.append(b);
+        sortButtons.set(key,b);
+      }
+      paintOrder();
+      tagPanel = el('div','tag-panel');
+      tagPanel.hidden = true;
+      tagPanel.id = 'wf-topics-' + (++tagHelpId);
+      tagPanel.setAttribute('role','group');
+      tagPanel.setAttribute('aria-label','标签和命中数');
+      tagToggle = button('topics','标签','展开标签和命中数',()=>{
+        tagPanel.hidden = !tagPanel.hidden;
+        paintTopics();
+      });
+      tagToggle.setAttribute('aria-controls',tagPanel.id);
+      toolbar.addEventListener('keydown',event=>{
+        if (event.key !== 'Escape' || tagPanel.hidden) return;
+        event.preventDefault();
+        event.stopPropagation();
+        tagPanel.hidden = true;
+        paintTopics();
+        tagToggle.focus({preventScroll:true});
+      });
+      row.append(back,count,playable,filter,tagToggle,reset,order);
+      toolbar.append(row,tagPanel);
+    } else toolbar.append(back, count, playable, filter, tags, sources, sort, reset);
+
+    function paintTopics() {
+      if (tagPanel.hidden) tagPanel.replaceChildren();
+      updateTopics(topicRows);
+    }
+    const collator = new Intl.Collator('zh-CN',{numeric:true});
+    function updateTopics(rows) {
+      if (!tagPanel.hidden) {
+        const counts = new Map();
+        for (const entry of rows) for (const name of entry.tags)
+          counts.set(name,(counts.get(name)||0)+1);
+        if (selectedTag && !counts.has(selectedTag)) counts.set(selectedTag,0);
+        const all = [...counts].sort((a,b)=>b[1]-a[1] || collator.compare(a[0],b[0]));
+        all.unshift(['',rows.length]);
+        const old = new Map([...tagPanel.children].map(b=>[b.dataset.topic,b]));
+        let cursor = tagPanel.firstElementChild;
+        for (const [name,n] of all) {
+          let b = old.get(name);
+          if (!b) {
+            b = button('topic',name||'全部',name||'全部标签',()=>{
+              selectedTag = selectedTag === name ? '' : name;
+              applyFilters();
+            });
+            b.dataset.topic = name;
+            b.append(el('span'));
+          }
+          old.delete(name);
+          b.setAttribute('aria-pressed',String(name===selectedTag));
+          b.setAttribute('aria-label',(name||'全部')+'，'+n+' 部');
+          if (b.lastChild.textContent !== String(n)) b.lastChild.textContent = n;
+          if (cursor === b) cursor = cursor.nextElementSibling;
+          else tagPanel.insertBefore(b,cursor);
+        }
+        for (const b of old.values()) b.remove();
+      }
+      tagToggle.title = (tagPanel.hidden?'展开':'收起') + '标签和命中数';
+      tagToggle.setAttribute('aria-expanded',String(!tagPanel.hidden));
+      tagToggle.setAttribute('aria-pressed',String(!!selectedTag));
+      tagToggle.textContent = selectedTag ? '标签 · ' + selectedTag : '标签';
+      tagToggle.setAttribute('aria-label', (tagPanel.hidden?'展开':'收起') + '标签和命中数' + (selectedTag?'，已选'+selectedTag:''));
+    }
     host.append(toolbar, grid, empty, loadMore, notice);
     root.replaceChildren(host);
     // Reopened exports keep their historical stylesheet. Override only the
@@ -822,9 +962,68 @@
       return scope;
     }
 
+    // Keep masonry row spans while releasing decoded posters, secondary
+    // thumbnails and event handlers well outside the working viewport.
+    const owners = new WeakMap();
+    const virtual = scrollRoot && options.searchResults;
+    const recycle = !virtual ? null : new IntersectionObserver(events => {
+      if (!showing) return;
+      for (const event of events) {
+        const card = event.target, entry = owners.get(card);
+        if (!entry || entry.card !== card || !grid.contains(card)) continue;
+        if (event.isIntersecting) {
+          if (!entry.parked) continue;
+          entry.parked = false;
+          card.style.height = '';
+          card.removeAttribute('aria-hidden');
+          renderCard(entry, pageSize);
+          if (options.downloads) card.dispatchEvent(new Event('lg-mounted'));
+          proximity?.observe(card);
+        } else if (event.boundingClientRect.height && grid.childElementCount > pageSize * 2) {
+          park(entry, event.boundingClientRect.height);
+        }
+      }
+    }, { root: scrollRoot, rootMargin: Math.ceil(screen * 2.5) + 'px 0px' });
+    function drop(entry) {
+      const card = entry.card;
+      if (!card) return;
+      recycle?.unobserve(card);
+      proximity?.unobserve(card);
+      observer.unobserve(card);
+      resized.delete(card);
+      if (options.downloads) card.dispatchEvent(new Event('lg-unmounted'));
+      owners.delete(card);
+      releaseStrip(entry.media);
+      release(entry.media.cover);
+      entry.media = {};
+      entry.dirty = true;
+      entry.parked = false;
+      entry.card = null;
+    }
+    function park(entry, height) {
+      const card = entry.card;
+      if (!recycle || !card || !height || entry.parked || card.contains(document.activeElement) ||
+          card.querySelector('details[open]') || card.contains(infoAnchor) || card.contains(helpAnchor)) return;
+      // Clone just the shell. This drops card-level listeners and their
+      // closures too, even for controls installed by an extension.
+      const shell = card.cloneNode(false);
+      shell.style.height = height + 'px';
+      shell.style.gridRowEnd = 'span ' + Math.ceil((height + 16) / 4);
+      shell.setAttribute('aria-hidden', 'true');
+      drop(entry);
+      card.replaceWith(shell);
+      entry.card = shell;
+      entry.parked = true;
+      owners.set(shell,entry);
+      recycle.observe(shell);
+    }
     function renderCard(entry, order) {
       const { item, magnets } = entry;
       const card = entry.card ||= el('article', 'card');
+      if (recycle) {
+        owners.set(card,entry);
+        if (entry.parked) return card;
+      }
       options.decorate?.(card,item);
       if (!entry.dirty) return card;
       const focusedScope = options.onTag && card.querySelector('.wf-tag-scope :focus');
@@ -1070,7 +1269,7 @@
     function clearFilters(term = '') {
       related = null;
       siteFilter = null;
-      tags.value = sources.value = '';
+      selectedTag = tags.value = sources.value = '';
       filter.value = term;
       playable.setAttribute('aria-pressed', 'false');
       applyFilters();
@@ -1100,18 +1299,25 @@
       visible = entries.filter(entry =>
         (!playableOnly || entry.magnets.length || list(entry.item.streams).some(s=>
           (['video','hls'].includes(s?.type)||(options.onScreen||options.onStream||window.hunterTheater)&&s?.type==='page')&&webLink(s.url))) &&
-        (!tags.value || entry.tags.includes(tags.value)) &&
+        (searchResults || !tags.value || entry.tags.includes(tags.value)) &&
         (!sourceName || (siteFilter?.siteId
           ? list(entry.item.sources).some(s => s.siteId ? s.siteId === siteFilter.siteId : s.name === sourceName)
           : entry.sources.includes(sourceName))) &&
         terms.every(term => entry.search.includes(term))
       );
+      if (searchResults) {
+        topicRows = visible;
+        updateTopics(visible);
+        if (selectedTag) visible = visible.filter(entry=>entry.tags.includes(selectedTag));
+      }
       back.hidden = !related;
       if (related) {
         visible = visible.map(entry => ({ entry, score: related.score(entry.item) }))
           .filter(v => v.score > 0).sort((a, b) => b.score - a.score).map(v => v.entry);
       }
-      if (sort.value) {
+      if (searchResults && !related) {
+        visible = mixResults(visible,criterion,directions.get(criterion));
+      } else if (sort.value) {
         const [key, direction] = sort.value.split('-');
         const field = key === 'size' ? (direction === 'asc' ? 'min' : 'max') : key;
         visible.sort((a, b) => {
@@ -1120,7 +1326,7 @@
           return direction === 'asc' ? x - y : y - x;
         });
       }
-      reset.hidden = !playableOnly && !tags.value && !sourceName && !terms.length;
+      reset.hidden = !selectedTag && !playableOnly && !tags.value && !sourceName && !terms.length;
       count.textContent = (visible.length !== entries.length ? visible.length + ' / ' : '') + entries.length + ' 部';
       empty.hidden = visible.length > 0;
       empty.textContent = related ? '当前结果中没有匹配的相似作品' : entries.length ? '没有符合筛选条件的作品' :
@@ -1134,17 +1340,23 @@
       }
     }
 
-    function renderPage() {
-      const cards = visible.slice(0, limit).map(renderCard);
+    function renderPage(appendOnly = false) {
+      if (recycle && !showing && !host.getClientRects().length) return;
+      // A local reveal appends a single slice; leave all preceding DOM
+      // and observations untouched. Reconcile the full order only on changes.
+      const offset = appendOnly ? grid.childElementCount : 0;
+      const cards = visible.slice(offset,limit).map((entry,i)=>renderCard(entry,offset+i));
       const keep = new Set(cards);
-      for (const child of [...grid.children]) if (!keep.has(child)) {
+      if (!appendOnly) for (const child of [...grid.children]) if (!keep.has(child)) {
         if (helpAnchor && child.contains(helpAnchor)) hideTagHelp();
         if (infoAnchor && child.contains(infoAnchor)) hideInfo();
         proximity?.unobserve(child);
-        if (options.downloads) child.dispatchEvent(new Event('lg-unmounted'));
+        const detached = owners.get(child);
+        if (detached) drop(detached);
+        else if (options.downloads) child.dispatchEvent(new Event('lg-unmounted'));
         grid.removeChild(child);
       }
-      let cursor = grid.firstElementChild;
+      let cursor = appendOnly ? null : grid.firstElementChild;
       for (const card of cards) {
         if (card !== cursor) {
           const returning = !card.isConnected;
@@ -1152,16 +1364,20 @@
           if (returning && options.downloads) card.dispatchEvent(new Event('lg-mounted'));
         }
         else cursor = cursor.nextElementSibling;
-        if (showing) proximity?.observe(card);
+        if (showing) {
+          recycle?.observe(card);
+          if (!owners.get(card)?.parked) proximity?.observe(card);
+        }
       }
-      loadMore.hidden = cards.length >= visible.length;
-      if (!loadMore.hidden) loadMore.textContent = '加载更多 · ' + cards.length + ' / ' + visible.length;
+      const shown = offset + cards.length;
+      loadMore.hidden = shown >= visible.length;
+      if (!loadMore.hidden) loadMore.textContent = '加载更多 · ' + shown + ' / ' + visible.length;
     }
 
     function revealMore() {
       if (limit >= visible.length) return;
       limit += pageSize;
-      renderPage();
+      renderPage(true);
       // Re-evaluate if a set of short cards left the sentinel in view.
       sentinel.unobserve(loadMore);
       sentinel.observe(loadMore);
@@ -1191,8 +1407,8 @@
       const bottom = viewport?.bottom ?? window.innerHeight;
       if (bottom <= top) return [];
       return rendered.filter(entry => {
-        const box = entry.card.getBoundingClientRect();
-        return box.height && box.top < bottom && box.bottom > top;
+        const box = entry.card?.getBoundingClientRect();
+        return box?.height && box.top < bottom && box.bottom > top;
       }).map(entry => entry.item.id);
     }
     const sentinel = new IntersectionObserver(events => {
@@ -1205,13 +1421,22 @@
       if (active === showing) return;
       showing = active;
       if (showing) {
+        if (recycle) renderPage();
+        else if (proximity) for (const card of grid.children) proximity.observe(card);
         for (const [node, request] of pending) request.source.observe(node);
-        if (proximity) for (const card of grid.children) proximity.observe(card);
         sentinel.observe(loadMore);
       } else {
         hideTagHelp();
         hideInfo();
         proximity?.disconnect();
+        if (recycle) {
+          for (const card of [...grid.children]) {
+            const entry = owners.get(card);
+            const span = Number(card.style.gridRowEnd.split(' ')[1]);
+            if (entry && span > 4) park(entry,span * 4 - 16);
+          }
+          recycle.disconnect();
+        }
         near.disconnect();
         thumbnails.disconnect();
         sentinel.disconnect();
@@ -1235,14 +1460,29 @@
       if (node.hidden) node.value = '';
     }
 
+    // IPC snapshots are plain data. Compare to the actual prior row rather
+    // than retaining another potentially large JSON string for every item.
+    function sameData(a,b) {
+      if (a === b) return true;
+      if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+      if (Array.isArray(a)) {
+        if (!Array.isArray(b) || a.length !== b.length) return false;
+        for (let n=0;n<a.length;n++) if (!sameData(a[n],b[n])) return false;
+        return true;
+      }
+      if (Array.isArray(b)) return false;
+      const keys = Object.keys(a);
+      if (keys.length !== Object.keys(b).length) return false;
+      for (const key of keys) if (!Object.hasOwn(b,key) || !sameData(a[key],b[key])) return false;
+      return true;
+    }
     function update(items) {
       const nextById = new Map();
       entries = list(items).map((item, i) => {
         let key = item.id ?? (item.url || i);
         if (nextById.has(key)) key = Symbol();
-        const signature = JSON.stringify(item);
         let entry = byId.get(key);
-        if (entry?.signature !== signature) {
+        if (!entry || !sameData(entry.item,item)) {
           const magnets = list(item.magnets).filter(m => isMagnet(m?.uri))
             .sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0));
           const sizes = magnets.map(m => Number(m.size)).filter(n => n > 0);
@@ -1250,26 +1490,30 @@
           const sources = unique(list(item.sources).map(s => s.name));
           const search = fold([item.title, item.author, item.code, item.series, item.region, ...list(item.actors), ...list(item.shares).map(s => s?.provider),
             ...tags, ...sources, ...magnets.map(m => m.name)].join(' '));
+          if (entry?.card && recycle) owners.delete(entry.card);
           entry = {
-            signature, tags, sources, search, item, magnets, dirty: true,
+            tags, sources, search, item, magnets, dirty: true, parked: entry?.parked,
             card: entry?.card, media: entry?.media || {}, allSites: !!entry?.allSites,
             min: sizes.length ? Math.min(...sizes) : 0, max: sizes.length ? Math.max(...sizes) : 0,
-            date: Date.parse(item.date || '') || 0, duration: timeValue(item.duration)
+            rank: Number.isFinite(item.matchRank) ? item.matchRank : null,
+            date: Number.isFinite(Date.parse(item.date || '')) ? Date.parse(item.date) : null,
+            duration: timeValue(item.duration)
           };
         }
+        if (recycle && entry.card) owners.set(entry.card,entry);
         nextById.set(key, entry);
         return entry;
       });
       for (const [key, entry] of byId) {
         if (entry.card && !nextById.has(key)) {
-          observer.unobserve(entry.card);
-          releaseStrip(entry.media);
-          release(entry.media.cover);
+          drop(entry);
         }
       }
       byId = nextById;
-      updateChoices(tags, 'tags');
-      updateChoices(sources, 'sources');
+      if (!searchResults) {
+        updateChoices(tags, 'tags');
+        updateChoices(sources, 'sources');
+      }
       refresh();
     }
 
@@ -1300,6 +1544,7 @@
         near.disconnect();
         thumbnails.disconnect();
         visibility.disconnect();
+        recycle?.disconnect();
         for (const entry of byId.values()) {
           if (options.downloads) entry.card?.dispatchEvent(new Event('lg-unmounted'));
           releaseStrip(entry.media);
@@ -1309,7 +1554,7 @@
         clearTimeout(noticeTimer);
         if (viewer.open) viewer.close();
         host.remove();
-        entries = visible = [];
+        entries = visible = topicRows = [];
         lastReported = null;
         byId.clear();
       }

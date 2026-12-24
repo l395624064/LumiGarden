@@ -1,12 +1,52 @@
 'use strict';
 const { setTimeout: sleep } = require('node:timers/promises');
+const os=require('node:os');
 const { inspectPage,findSearchEntry,advertisedSearch,submitSearch,advanceOfficialPage,revealPlayer,actionPagination } = require('./crawler.cjs');
 const {platformConfig,pageContext,officialSite,withinSite,searchPage}=require('./platforms.cjs');
 const diagnostics=require('../../shared/report.js');
+const siteRules=require('../../shared/site-rules.js');
 const { web,requestUrl,streamList,collect,merge,magnetId,prioritize,matches,pageKey } = require('../library/library.cjs');
 
 const {episodeOf}=require('../playback/watch.cjs');
 const oneShotPageLimit=60;
+// Two result tabs can run at once. Share the heavy renderer budget across them.
+let busy=0,largeBatches=0,nextSample=0,pressureUntil=0;
+const waiters=[];
+const MiB=1024*1024;
+function constrained(){
+  // Working set includes other pages and playback. Back off without evicting
+  // a live player or touching the user's cache. Sample once per second.
+  if(os.freemem()<Math.max(1536*MiB,Math.min(3072*MiB,os.totalmem()/10)))return true;
+  if(!process.versions.electron||process.type!=='browser')return false;
+  const now=Date.now();
+  if(now>=nextSample){
+    nextSample=now+1000;
+    const used=require('electron').app.getAppMetrics().reduce((n,p)=>n+(p.memory?.workingSetSize||0),0);
+    if(used>=2048*1024||process.memoryUsage().heapUsed>=384*MiB)pressureUntil=now+6000;
+  }
+  return now<pressureUntil;
+}
+function pump(){
+  const cap=constrained()?1:largeBatches?2:3;
+  while(busy<cap&&waiters.length){
+    const next=waiters.shift();
+    busy++;
+    next();
+  }
+}
+async function withPageSlot(signal,read){
+  if(signal.aborted)return;
+  const acquired=await new Promise(resolve=>{
+    function start(){signal.removeEventListener('abort',cancel);resolve(true);}
+    function cancel(){const i=waiters.indexOf(start);if(i>=0)waiters.splice(i,1);resolve(false);}
+    signal.addEventListener('abort',cancel,{once:true});
+    waiters.push(start);
+    pump();
+  });
+  if(!acquired)return;
+  try{if(!signal.aborted)await read();}
+  finally{busy--;pump();}
+}
 const hasResource=item=>item.torrents?.length||item.contentTypes?.some(v=>v==='小说'||v==='漫画')||item.streams?.length||item.shares?.length||item.magnets?.some(m=>magnetId(m.uri));
 class AccessError extends Error {}
 const loginMessage='请先在内置浏览器中登录该网站，再重新搜索';
@@ -43,7 +83,7 @@ function preferPlayer(item,extra){
 
 async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,cursor,retrySite,resumeSite,attempts=1,retryMs=900,workers=3,pageInterval=0}) {
   if(opts.recent)opts={...opts,keyword:'',priority:'recent'};
-  const taskFor=(site,p)=>({site,p,seen:new Set(),visited:new Set(),
+  const taskFor=(site,p)=>({site,p:opts.recent?p:siteRules.resolve(site,p),seen:new Set(),visited:new Set(),
     url:requestUrl(site,p,opts.keyword,opts.recent),pending:[],rows:[],emptyPages:0});
   const fresh=sites.filter(s=>s.enabled && (!opts.site||s.id===opts.site))
     .flatMap(site=>site.profiles.filter(p=>p.enabled).map(p=>taskFor(site,p)));
@@ -68,13 +108,16 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
   const parsers=new Map();
   for(const task of tasks){
     const {site,p}=task;
-    const key=JSON.stringify([new URL(site.url).origin,[...p.templates].sort(),p.selectors,p.wait,p.include,p.exclude]);
+    const key=JSON.stringify([new URL(site.url).origin,[...p.templates].sort(),p.autoRules,p.selectors,p.wait,p.include,p.exclude]);
     const peer=parsers.get(key);
     if(peer)task.cache=peer.cache??=new Map();
     else parsers.set(key,task);
   }
   let scheduled, serial=cursor?.scanned||0;
   const perSite=opts.limitScope==='site';
+  const siteCount=new Set(tasks.map(t=>t.site.id)).size;
+  const bounded=cursor&&siteCount>=4;
+  const broad=bounded&&!retrySite&&!resumeSite;
   const groups=new Map();
   tasks.forEach((task,n)=>{
     const key=perSite?task.site:null;
@@ -86,13 +129,13 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
   });
   // The scan budget is enforced before fetching details. Don't truncate the
   // merged feed to the size of a single site or a single continuation.
-  const batch={...opts,max:serial+opts.max*groups.size};
+  const batch={...opts,includeRank:!!cursor,max:serial+opts.max*groups.size};
   // Ties keep the configured site order, not the order HTTP responses happened to arrive.
   const rows=()=>tasks.flatMap(t=>t.rows);
   // The page allowance survives scheduler rounds, but is renewed on continuation.
   const pageBatch=cursor?Math.min(10,Math.max(1,Math.trunc(opts.pageBatch)||3)):oneShotPageLimit;
   const deferred=new Set();
-  tasks.forEach((t,n)=>{t.batchEnd=statuses[n].pages+pageBatch;});
+  tasks.forEach((t,n)=>{t.batchEnd=statuses[n].pages+(bounded?(t.pending.length?0:1):pageBatch);});
   // Keep batches already seen in the waterfall above new results. In
   // particular, an earlier site in the queue may resume after a later one.
   const priorOrder=new Map((cursor?.order||[]).map((id,index)=>[id,index]));
@@ -109,9 +152,10 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
     return {items,statuses:perProfile,scanned:tasks.reduce((n,t)=>n+t.seen.size,0),final};
   };
   const notify=()=>{
-    if(!scheduled) scheduled=setTimeout(()=>{scheduled=null;if(!signal.aborted)update(state());},220);
+    if(!scheduled) scheduled=setTimeout(()=>{scheduled=null;if(!signal.aborted)update(state());},
+      bounded?Math.min(1800,400+serial*2):220);
   };
-  async function scan(task,status,limit) {
+  async function scan(task,status,limit,listOnly=false) {
     const {site,p,seen,visited}=task;
     const origin=new URL(site.url).origin;
     const platform=officialSite(origin);
@@ -177,8 +221,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
         }
         if(seen.size>=limit){task.resume=true;break;}
         async function settleContent(tab,kind,ms){
-          if(platform||ms!==1000||!tab.readySoon||p.selectors?.card||p.selectors?.link||
-              kind==='input'&&p.templates.includes('catalog'))return sleep(ms,null,{signal});
+          if(platform||ms!==1000||!tab.readySoon||p.selectors?.card||p.selectors?.link)return sleep(ms,null,{signal});
           const start=Date.now();
           await sleep(100,null,{signal});
           try{if(await tab.readySoon(kind))return;}
@@ -227,7 +270,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           // busy client-rendered page one last bounded wait, never resubmit.
           if(mode==='list'&&(!platform||!opts.recent||p.mixShelf)&&!record.blocked&&!record.searchClosed&&!record.items.length&&
              await tab.waitForMount?.(platform?'official':'results'))record=await inspect();
-          if(platform&&!opts.recent&&mode==='list'&&!record.blocked&&!record.searchClosed&&!record.items.length&&
+          if(platform&&!opts.recent&&mode==='list'&&!record.blocked&&!record.searchClosed&&!record.noMatches&&!record.items.length&&
               !p.selectors?.card&&!p.selectors?.link&&searchPage(tab.url(),opts.keyword)&&tab.posters){
             const rows=await tab.posters(opts.keyword,Math.min(8,limit-seen.size),offset);
             // A poster can mount a login dialog or finish hydrating into regular links.
@@ -238,6 +281,15 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           if(!platform&&!record.blocked&&mode==='list'&&!record.next&&record.items.length&&tab.pager){
             const nav=await tab.pager();
             if(nav)Object.assign(record,nav);
+          }
+          // Automatic profiles can inspect a sparse detail a second time
+          // without loading another URL. Respect custom rules and access gates.
+          const sparse=record.items[0];
+          if(mode==='detail'&&!platform&&!record.blocked&&sparse&&!sparse.accessNote&&!sparse.needsLogin&&
+              !sparse.streams?.length&&!sparse.magnets?.length&&!sparse.shares?.length&&!sparse.related?.length&&
+              !opts.recent&&p.autoRules===true&&!Object.values(p.selectors||{}).some(Boolean)&&!p.templates.includes('deep')){
+            const extra=await tab.call(inspectPage,{...options,templates:[...p.templates,'deep']});
+            if(extra.blocked||extra.items[0])record=extra;
           }
           const first=record.items[0];
           if(!platform&&!record.blocked&&mode!=='list'&&first&&!first.accessNote&&!first.needsLogin&&
@@ -266,13 +318,19 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           const parent=!api?{title:item.title,url:item.url}:undefined;
           const load=async()=>{
             const tab=page(index);
-            if(!api)await tab.load(address);
+            if(!api){tab.prepareDetail?.();await tab.load(address);}
             return (await read(tab,mode,address,parent)).items[0];
           };
           if(!task.cache)return load();
           const key=JSON.stringify([mode,pageKey(address),parent?.title]);
-          if(!task.cache.has(key))task.cache.set(key,load());
-          return task.cache.get(key);
+          // An indefinitely scrolling tab must not retain every resolved
+          // detail, its gallery and failed promises in addition to its rows.
+          let found=task.cache.get(key);
+          if(found)task.cache.delete(key);
+          else found=load();
+          task.cache.set(key,found);
+          if(task.cache.size>48)task.cache.delete(task.cache.keys().next().value);
+          return found;
         }
         let completeCovers;
         if(!task.pending.length){
@@ -342,7 +400,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
               submitted=await submit();
             }
             // Hydration can mount a search input or verification dialog late.
-            if(!submitted&&!catalog){
+            if(!submitted&&!catalog?.length){
               await sleep(600,null,{signal});
               await browser.waitForMount?.('input');
               submitted=await submit();
@@ -477,6 +535,20 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             renderedPage<data.totalPages?{page:renderedPage+1}:null;
           task.url=url=task.nextAction?task.listUrl:data.next;
         }
+        // Persist plain rows, never a live tab, while other sites get their
+        // first chance. Direct lists need no second renderer or detail pass.
+        if(bounded&&views[0]&&task.pending.some(r=>api!=='archive'&&(r.url!==task.listUrl||r.related?.length)&&
+          !(platform&&r.official===platform&&r.streams?.some(s=>s.type==='page'&&s.url===r.url)))){
+          if(completeCovers)await completeCovers();
+          if(listOnly){
+            task.resume=true;
+            status.message='已读取列表，等待补全详情';
+            return;
+          }
+          completeCovers=null;
+          await views[0].close();
+          delete views[0];
+        }
         const work=[],before=seen.size;
         const previewRows=completeCovers?new Map():null;
         while(task.pending.length && seen.size<limit) {
@@ -605,7 +677,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             checkResources(item);item.done=true;status.read++;notify();
           }
         }
-        const parallel=tasks.length===1||retrySite?3:2;
+        const parallel=bounded?1:tasks.length===1||retrySite?3:2;
         // Start only the accepted page's preview. Keep the original rows alive
         // until both jobs finish, including rows deferred to the next batch.
         const reads=Array.from({length:Math.min(concurrency,parallel,work.length)},(_,n)=>details(n+1));
@@ -642,17 +714,17 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
         status.errors++;status.lastError=status.message;
       }
     } finally {
-      views.forEach(v=>v.close());notify();
+      await Promise.all(views.map(v=>v.close()));notify();
     }
   }
-  async function scanWithRecovery(task,n,limit){
+  async function scanWithRecovery(task,n,limit,firstPass=false,start=1){
     // Retry only a fresh, empty acquisition. Keep the same allowance and
     // discard per-attempt caches so old failures cannot masquerade as new reads.
-    const count=task.seen.size||statuses[n].pages?1:Math.min(3,attempts);
+    const count=start===1&&(task.seen.size||statuses[n].pages)?1:Math.min(3,attempts);
     const initial=initialStatus(task);
     let best;
     try{
-      for(let round=1;round<=count;round++){
+      for(let round=start;round<=count;round++){
         if(round>1){
           statuses[n]={...initial,attempt:round,message:'稍后重试'};
           task.trying=round;
@@ -660,11 +732,15 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           try{await sleep(retryMs*(round-1),null,{signal});}catch(err){if(signal.aborted)break;throw err;}
           const end=task.batchEnd;
           deferred.delete(task);
-          for(const key of Object.keys(task))if(!['site','p'].includes(key))delete task[key];
+          for(const key of Object.keys(task))if(!['site','p','turns'].includes(key))delete task[key];
           Object.assign(task,taskFor(task.site,task.p),{batchEnd:end});
         }
         task.trying=round;
-        await scan(task,statuses[n],limit);
+        await scan(task,statuses[n],limit,firstPass);
+        if(firstPass&&task.resume&&task.pending.length&&task.seen.size<limit){
+          detailsQueue.push(()=>scanWithRecovery(task,n,limit));
+          return;
+        }
         const s=statuses[n];
         if(round>1)s.attempt=round;
         if(signal.aborted||task.rows.some(hasResource))return;
@@ -674,6 +750,10 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
         if(s.emptyQuery404||s.searchClosed||s.verifyUrl||s.loginSiteId||s.warnings?.some(w=>/^WARN-(?:HTTP-4|HTTP-50[234]|LOGIN|VERIFY|RATE|CONFIG)/.test(w.code))||
            task.rows.some(i=>i.accessNote&&/登录|验证|付费|会员|权限/.test(i.accessNote))||
            tasks.some(t=>t!==task&&t.site===task.site&&t.rows.some(hasResource)))break;
+        if(firstPass&&round<count&&!task.seen.size){
+          retryQueue.push(()=>scanWithRecovery(task,n,limit,false,2));
+          return;
+        }
       }
       if(best&&task.rows.length<best.task.rows.length){
         const last=statuses[n];Object.assign(task,best.task);
@@ -682,12 +762,76 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
       }
     }finally{delete task.trying;}
   }
+  const detailsQueue=[],retryQueue=[];
+  async function fairBatch(){
+    // Keep presentation order independent of dispatch. A site with several
+    // profiles gets one turn, rotating profiles on subsequent scrolls.
+    const sitesReady=new Map();
+    for(const n of [...groups.values()].flat()){
+      const t=tasks[n];
+      t.resume=true;
+      const other=sitesReady.get(t.site.id);
+      if(other===undefined||(t.turns||0)<(tasks[other].turns||0))sitesReady.set(t.site.id,n);
+    }
+    const order=[...sitesReady.keys()];
+    const pivot=order.indexOf(cursor.nextSite);
+    if(pivot>0)order.push(...order.splice(0,pivot));
+    const size=perSite?order.length:Math.min(order.length,opts.max);
+    if(!size)return;
+    const budget=Math.min(constrained()?32:96,perSite?size*opts.max:opts.max);
+    const each=Math.max(1,Math.min(8,Math.floor(budget/size)));
+    const starts=new Map();
+    const first=order.slice(0,size).map((id,i)=>{
+      const n=sitesReady.get(id),t=tasks[n];
+      starts.set(n,t.seen.size);
+      const extra=each<8&&i<budget-each*size?1:0;
+      return ()=>{
+        t.turns=(t.turns||0)+1;
+        return scanWithRecovery(t,n,t.seen.size+each+extra,true);
+      };
+    });
+    // Rotate which sites receive indivisible remainders too.
+    cursor.nextSite=order[size<order.length?size:budget%size];
+    // Every list first, then detail reads, finally transient empty retries.
+    // No worker holds a view while waiting for a different phase.
+    // A slow last site must not block completed lists from yielding cards.
+    // All initial jobs are dispatched before a worker can take a detail.
+    async function drainPhase(phase){
+      async function worker(){
+        while(!signal.aborted){
+          const job=phase.shift()||(phase===first&&detailsQueue.shift());
+          if(!job)break;
+          await withPageSlot(signal,job);
+        }
+      }
+      await Promise.all(Array.from({length:Math.min(phase.length,concurrency)},worker));
+    }
+    await drainPhase(first);
+    // Share unused quota among already loaded lists. Don't navigate another
+    // page, restart a blocked site or spend a second per-site allowance.
+    const extra=new Map();
+    let left=Math.min(budget,constrained()?32:96);
+    for(const [n,start] of starts)left-=tasks[n].seen.size-start;
+    while(left>0&&!signal.aborted){
+      const before=left;
+      for(const [n,start] of starts){
+        const t=tasks[n],s=statuses[n],more=extra.get(n)||0;
+        if(!t.resume||deferred.has(t)||s.verifyUrl||s.loginSiteId||s.errors||
+            more>=t.pending.length||t.seen.size-start+more>=Math.min(8,opts.max))continue;
+        extra.set(n,more+1);
+        if(!--left)break;
+      }
+      if(before===left)break;
+    }
+    await drainPhase([...extra].map(([n,more])=>()=>scanWithRecovery(tasks[n],n,tasks[n].seen.size+more)));
+    await drainPhase(retryQueue);
+  }
   try {
     update(state());
     // Each website gets one budget shared by its enabled profiles. Shared
     // mode uses the same scheduler with a single group for all websites.
     async function drain(queue) {
-      let slots=opts.max;
+      let slots=bounded?Math.min(opts.max,constrained()?4:8):opts.max;
       while(queue.length&&slots>0&&!signal.aborted){
         const count=opts.priority==='site'?1:Math.min(slots,queue.length);
         const round=queue.splice(0,count);
@@ -713,7 +857,15 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
     async function runGroup(){
       while(queues.length&&!signal.aborted)await drain(queues.shift());
     }
-    await Promise.all(Array.from({length:Math.min(opts.priority==='site'?1:concurrency,queues.length)},runGroup));
+    if(bounded){
+      if(siteCount>=12)largeBatches++;
+      try{
+        if(broad)await fairBatch();
+        else await withPageSlot(signal,runGroup);
+      }
+      finally{if(siteCount>=12)largeBatches--;}
+    }
+    else await Promise.all(Array.from({length:Math.min(opts.priority==='site'?1:concurrency,queues.length)},runGroup));
   } finally {clearTimeout(scheduled);}
   for(const [task,old] of backups){
     if(!signal.aborted&&task.rows.some(hasResource))continue;
@@ -727,7 +879,12 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
   // complete. Keep those on stop/access failure; drop untouched placeholders.
   for(const item of rows())if(!item.done && (item.cover||item.images.length||hasResource(item)))item.done=true;
   const more=!!cursor&&!signal.aborted&&tasks.some(t=>t.resume);
-  if(cursor&&!signal.aborted)Object.assign(cursor,{tasks,statuses,scanned:serial});
+  if(cursor&&!signal.aborted){
+    // Keep just the data needed for later scrolls; settled parser promises
+    // must not pin the last renderer or duplicate the full history.
+    for(const task of tasks)if(!task.resume)delete task.cache;
+    Object.assign(cursor,{tasks,statuses,scanned:serial});
+  }
   const result=state(true);
   if(cursor&&!signal.aborted)cursor.order=result.items.map(item=>item.id);
   // Format copies only. The in-memory cursor must retain raw counters,
@@ -896,7 +1053,7 @@ function selectPoster({term,index}){
   return {title,cover,...(duration&&{duration}),more:candidates.length>index+1};
 }
 const {beginSearch,beginPoster,waitPoster,takeSearch,pagePrompt}=require('../browser/popup-guard.cjs');
-function makePageFactory(createView,responseFor=()=>null,rememberList,renderList) {
+function makePageFactory(createView,responseFor=()=>null,rememberList,renderList,markDetail) {
   return (origin,signal,approved=()=>false)=>{
     const view=createView(origin),wc=view.webContents;
     let httpStatus=0,rejectPending,loginRedirect=false;
@@ -925,11 +1082,23 @@ function makePageFactory(createView,responseFor=()=>null,rememberList,renderList
     let committedAt=0;
     wc.on('did-navigate',(_event,_url,status)=>{httpStatus=status;committedAt=0;});
     wc.on('dom-ready',()=>{committedAt=Date.now();});
+    let closing;
     const close=()=>{
+      if(closing)return closing;
       signal.removeEventListener('abort',close);
       // A closed renderer may never answer its in-flight executeJavaScript call.
       if(signal.aborted)rejectPending?.(signal.reason);
-      if(!wc.isDestroyed())wc.close({waitForBeforeUnload:false});
+      if(wc.isDestroyed())return;
+      // Chromium disposes of the guest asynchronously. Do not lend the
+      // slot to the next site until destruction, even following an abort.
+      closing=new Promise(resolve=>{
+        const done=()=>{clearTimeout(timer);wc.removeListener('destroyed',done);resolve();};
+        const timer=setTimeout(done,1500);
+        wc.once('destroyed',done);
+        wc.close({waitForBeforeUnload:false});
+        if(wc.isDestroyed())done();
+      });
+      return closing;
     };
     signal.addEventListener('abort',close,{once:true});
     const timeout=async (promise,ms)=>{
@@ -952,6 +1121,7 @@ function makePageFactory(createView,responseFor=()=>null,rememberList,renderList
     }
     return {
       close, checkResponse, url:()=>wc.getURL(),
+      prepareDetail(){markDetail?.(wc,origin);},
       searchAlternative(keyword){return this.call(advertisedSearch,keyword);},
       readySoon(kind){return this.call(readyContent,kind);},
       waitForMount(kind){return this.call(waitForMount,kind);},

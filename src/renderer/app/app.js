@@ -505,9 +505,10 @@ async function nearCard(page,id,item){
   let tags;
   try{tags=await api.pageTags({id,itemId:item.id});}catch{return;}
   if(!tags?.length||pages.get(id)!==page)return;
-  const row=page.items?.find(r=>r.id===item.id&&r.url===item.url);
-  if(!row)return;
-  row.tags=[...new Set([...(row.tags||[]),...tags])];
+  const index=page.items?.findIndex(r=>r.id===item.id&&r.url===item.url)??-1;
+  if(index<0)return;
+  const row=page.items[index];
+  page.items[index]={...row,tags:[...new Set([...(row.tags||[]),...tags])]};
   page.tagTimer??=setTimeout(()=>{
     page.tagTimer=null;
     page.flow.update(page.items);
@@ -614,6 +615,7 @@ async function search(opts,profile,historyId){
   page.tagRequests=new Set();
   setProgress(page,{items:[],statuses:[]});
   page.flow=Waterfall.mount(root,{
+    searchResults:!personal&&!opts.board&&!opts.recent,
     onFilterChange:()=>{page.quickCursor=null;page.quickEpoch=Symbol();},
     decorate:personal?(card,item)=>storeUi.mark(card,'favorites',item.id):undefined,
     personal,sortLabel:personal?'最近收藏':opts.board?'榜单顺序':opts.recent?'最近更新':opts.similar?'相似度优先':opts.priority==='auto'?'相关度优先':'默认排序',
@@ -793,7 +795,9 @@ function mountSourceRail(root,page){
   observer.observe(page.wrap.firstElementChild);
   observer.observe(viewport);
   rail.append(buttons[0],strip,buttons[1]);
-  root.querySelector('.wf-count').after(rail);
+  const controls=root.querySelector('.wf-search-tools');
+  if(controls)controls.prepend(rail);
+  else root.querySelector('.wf-count').after(rail);
   return {
     sync,selectSource,
     destroy:()=>observer.disconnect(),
