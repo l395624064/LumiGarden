@@ -2,11 +2,12 @@
 const fs=require('node:fs'),path=require('node:path');
 const {magnetId}=require('../library/library.cjs');
 
-function normalize(input){
+function normalize(input,previousTray=true){
   const mode=input?.magnetAction;
   const count=Number(input?.similarLimit);
   return {
     ...(input?.privacyHidden===true&&{privacyHidden:true}),
+    closeToTray:typeof input?.closeToTray==='boolean'?input.closeToTray:previousTray,
     magnetAction:['thunder','system','copy'].includes(mode)?mode:'thunder',
     similarLimit:Number.isInteger(count)&&count>0?Math.min(count,100):24
   };
@@ -14,14 +15,61 @@ function normalize(input){
 
 function preferences(dir){
   const file=path.join(dir,'preferences.json');
-  let settings;
+  let settings,tray;
   try{settings=normalize(JSON.parse(fs.readFileSync(file,'utf8')));}
   catch{settings=normalize();}
-  return {get:()=>settings,set(value){
-    const next=normalize(value);
-    fs.writeFileSync(file+'.tmp',JSON.stringify(next));
-    fs.renameSync(file+'.tmp',file);
-    settings=next;return next;
+  return {get:()=>settings,
+    bindTray(options){
+      tray=windowTray(options);
+      tray.sync(settings.closeToTray);
+      return tray;
+    },
+    set(value){
+      const next=normalize(value,settings.closeToTray);
+      fs.writeFileSync(file+'.tmp',JSON.stringify(next));
+      fs.renameSync(file+'.tmp',file);
+      settings=next;tray?.sync(next.closeToTray);return next;
+    }
+  };
+}
+
+// Keep a native tray alive only while the preference is enabled. On a
+// desktop without a notification area, closing must never strand the app.
+function windowTray({app,win,Tray,Menu,icon}){
+  let handle,exiting=false;
+  function dispose(){
+    const old=handle;handle=null;
+    if(old&&!old.isDestroyed())old.destroy();
+  }
+  function beginExit(){exiting=true;dispose();}
+  function restore(){
+    if(exiting||win.isDestroyed())return;
+    if(win.isMinimized())win.restore();
+    win.show();win.focus();
+  }
+  function sync(enabled){
+    if(!enabled||exiting){dispose();return;}
+    if(handle&&!handle.isDestroyed())return;
+    try{
+      handle=new Tray(icon);
+      handle.setToolTip('光影箱庭 · LumiGarden');
+      handle.setContextMenu(Menu.buildFromTemplate([
+        {label:'显示主窗口',click:restore},
+        {type:'separator'},
+        {label:'退出 LumiGarden',click(){beginExit();app.quit();}}
+      ]));
+      handle.on('double-click',restore);
+    }catch{dispose();}
+  }
+  app.on('before-quit',beginExit);
+  win.on('query-session-end',beginExit);
+  win.once('closed',()=>{
+    beginExit();
+    app.removeListener('before-quit',beginExit);
+  });
+  return {sync,restore,beginExit,hide(){
+    if(exiting||!handle||handle.isDestroyed())return false;
+    win.hide();return true;
   }};
 }
 

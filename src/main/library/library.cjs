@@ -249,7 +249,10 @@ function grouped(items) {
     const keys=item.magnets.map(m=>magnetId(m.uri)).filter(Boolean);
     for(const stream of streamList(item.streams))keys.push('stream:'+pageKey(stream.url));
     const code=normalize(item.code);
-    if(code && code!=='未知番号')keys.push('code:'+code);
+    // A restriction belongs to its own source. Matching a catalogue code
+    // alone must not lock an independent player returned by another site.
+    // Exact page, stream and magnet identities still preserve restrictions.
+    if(code && code!=='未知番号')keys.push((item.accessNote?'restricted-code:':'code:')+code);
     if(!item.directRow&&web(item.url))keys.push('page:'+pageKey(item.url));
     for(const key of keys) {
       if(!owner.has(key))owner.set(key,index);
@@ -295,6 +298,18 @@ function collect(items,opts,partial=false) {
     const out={...group[0],tags:[],actors:[],images:[],magnets:[],shares:[],streams:[],sources:[],done:group.every(i=>i.done)};
     for(const item of group)merge(out,item);
     if(group.length>1){
+      // Keep the stable card ID and its full provenance, but an unplayable
+      // catalogue entry is not the referring page of another site's stream.
+      if(!out.accessNote&&!group[0].streams?.length){
+        const owner=group.find(i=>i.streams?.length&&web(i.url)&&!i.accessNote);
+        if(owner){
+          out.url=owner.url;
+          out.directRow=!!owner.directRow;
+          if(owner.official)out.official=owner.official;
+          else delete out.official;
+          if(owner.duration)out.duration=owner.duration;
+        }
+      }
       const owners=new Map();
       for(const item of group)for(const tag of item.tags||[]){
         const siteId=item.sources?.[0]?.siteId;

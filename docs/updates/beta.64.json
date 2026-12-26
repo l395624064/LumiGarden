@@ -1,24 +1,24 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.005",
+    "version": "2.0.0-beta.64.006",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "多站搜索先轮流读取列表，再补全详情。空站未用的名额优先分给已有结果的网站。",
-      "按内存压力收紧并发，释放远离视窗的卡片内容，减少多网站检索时的资源占用。",
-      "添加和编辑网站默认简化。新网站和未修改的预设自动补全列表和解析规则，自定义方案保留原设置。",
-      "站点栏独立一行，支持按标签和命中数筛选。时间、相关度、时长、体积均可双向排序，仅在排序值相同时跨站混排。",
-      "累计包含此前补丁，保留个人配置和已安装扩展。"
+      "多站搜索优先让各站完成首轮检索，限制高负载页面的并发与资源占用，减少个别站点拖慢整批搜索的情况。",
+      "改进动态列表、站内搜索、分页和封面识别。首张海报没有返回有效作品时，重新检索可继续检查后面的海报。",
+      "改进分集、播放器切换和播放状态判断，减少单站可播但多站检索后打不开的问题。",
+      "关闭主窗口默认最小化到托盘，可在设置中关闭。双击托盘图标恢复，右键菜单可退出。",
+      "本次仅更新程序，沿用当前网站库、已安装扩展与个人设置。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 5,
-    "display": "beta.64.005",
+    "patch": 6,
+    "display": "beta.64.006",
     "core": {
-      "size": 1187511,
-      "sha256": "0906fbf79fdcf74fc2c36dadd743f4280ada3baff2ba6851db6c7ebfea6db401",
-      "tree": "185ffe03607bc11e7f61507594122ee51698667917e56c1c76f548423ede03b3"
+      "size": 1206981,
+      "sha256": "a0b13554f54ccb6d9e2a09a26fa32b9e13b22f208f2371565d4bec4ab2d1d19a",
+      "tree": "b1ef980e4949b26ecd12b443420cff9f4d582282eb580b9071e762d0f2f2b576"
     },
     "art": {
       "size": 1959056,
@@ -26,5 +26,5 @@
       "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
     }
   },
-  "signature": "TJ5eX7VSZOHioT0BFMBtQXvDcc5FMqsZBkIyyRrbRPFZlY5mb5hUQh9wlF0D+/ET27j5PBnzY2elBmsAQRU5DQ=="
+  "signature": "VVS9v19QK3XIhb3rDNl5Kx0pG8JmB0Zo+kQsj921CG26zRvsC7fOWLsty+uqObYLdbuqZxY0kfmDVBehcyKSAQ=="
 }

@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,shell,protocol,Menu,clipboard,session,safeStorage,powerMonitor}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,protocol,Menu,Tray,clipboard,session,safeStorage,powerMonitor}=require('electron');
 const fs=require('node:fs'),path=require('node:path');
 const command=process.argv.findIndex(s=>s==='--lg'||s==='--mh');
 if(command!==-1){
@@ -61,7 +61,7 @@ const base=global.lumiHost?.base||path.resolve(__dirname,'../..');
 const pkg=require(path.join(base,'package.json'));
 const {version:frameworkVersion,lumiPatch=0}=require('../../package.json');
 const currentVersion=frameworkVersion+(lumiPatch?'.'+String(lumiPatch).padStart(3,'0'):'');
-let win,browser,logins,player,images,exporting,selectedFile,floats,companion,tags,tagSession,webPlayer,webScreens,shuttingDown=false;
+let win,tray,browser,logins,player,images,exporting,selectedFile,floats,companion,tags,tagSession,webPlayer,webScreens,shuttingDown=false;
 // Personal declarations never enter settings, site packages or search history.
 const declarations=new Set();
 const watch=watchPrefs(dataDir);
@@ -957,15 +957,16 @@ async function start(){
   await favorites.retag(sites);
   powerMonitor.on('resume',()=>favorites.status());
   Menu.setApplicationMenu(null);
+  const icon=path.join(__dirname, '../renderer/images/icon.png');
   win=new BrowserWindow({width:1350,height:900,minWidth:900,minHeight:630,show:false,
-    backgroundColor:'#101214',title:'光影箱庭 · LumiGarden',icon:path.join(__dirname, '../renderer/images/icon.png'),
+    backgroundColor:'#101214',title:'光影箱庭 · LumiGarden',icon,
     webPreferences:{contextIsolation:true,sandbox:true,nodeIntegration:false,webviewTag:true,preload:path.join(__dirname, '../preload/preload.cjs')}});
   const wc=win.webContents;
   wc.on('will-navigate',e=>e.preventDefault());
   wc.setWindowOpenHandler(()=>({action:'deny'}));
   browser=browserHost(win,emit,wc=>webScreens?.canFullscreen(wc));
   webPlayer=createWebPlayer({win,session:browser.siteSession,emit});
-  webScreens=createShowWeb({win,session:browser.siteSession,emit});
+  webScreens=createShowWeb({win,session:browser.siteSession,emit,playlistStatus:browser.playlistStatus});
   tagSession=session.fromPartition('public-work-tags',{cache:false});
   tags=tagQueue(args=>readPageTags({...args,session:tagSession}));
   boardShelf.installed(extensions.list().charts);
@@ -987,10 +988,12 @@ async function start(){
     prefs:{get:()=>({quality:watch.get().quality,limit:watch.get().limit,network:watch.get().network})},playerOptions,webScreens:roomWeb,hidden:smoke});
   wc.on('did-start-navigation',(_,url,inPlace,mainFrame)=>{if(mainFrame&&!inPlace){++roomEpoch;screening=null;clearPlayerQueue();webPlayer.close();floats.closeAll();companion.closeAll();}});
   wc.on('render-process-gone',()=>{clearPlayerQueue();webPlayer.close();});
+  if(!check&&!smoke)tray=prefs.bindTray({app,win,Tray,Menu,icon});
   wire();
   win.on('close',e=>{
-    if(shuttingDown)return;
-    e.preventDefault();shuttingDown=true;tools003?.stop();
+    e.preventDefault();
+    if(shuttingDown||tray?.hide())return;
+    shuttingDown=true;tray?.beginExit();tools003?.stop();
     for(const controller of controllers.values())controller.abort();
     localScan?.abort();tags.cancel();webPlayer.close();
     exporting?.abort();browser.destroy();
@@ -1019,7 +1022,7 @@ async function start(){
 }
 if(!global.lumiHost && !smoke && !check && !app.requestSingleInstanceLock())app.quit();
 else {
-  app.on('second-instance',()=>{win?.restore();win?.focus();});
+  app.on('second-instance',()=>tray?.restore());
   app.on('window-all-closed',()=>app.quit());
   app.whenReady().then(start).catch(e=>{
     if(smoke||check)console.error(e.stack);else dialog.showErrorBox('光影箱庭 · LumiGarden 启动失败',e.message);

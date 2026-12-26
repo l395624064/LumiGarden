@@ -20,6 +20,36 @@ const templates = [
 ].map(([id, label, description, group, enabled]) => ({ id, label, description, group, default: enabled }))
 
 // Page helpers are serialized independently into the browser's isolated world.
+// Only read an explicitly published, exact category on the same site.
+// A category is never a synthetic search URL, nor a login or redirect.
+function findChannel(keyword) {
+  const term = String(keyword || '').trim()
+  if (!/^(?:电影|電影|电视剧|電視劇|纪录片|紀錄片|综艺|綜藝|短剧|短劇|动漫|動漫|动画|動畫|体育|體育|音乐|音樂|影视|影視|少儿|少兒|movies|films|series|animation|documentaries)$/i.test(term)) return ''
+  for (const a of document.querySelectorAll('a[href]:not([download])')) {
+    if (a.textContent.trim() !== term || !a.getClientRects().length ||
+        !a.checkVisibility({opacityProperty:true,visibilityProperty:true}) ||
+        a.closest('form,dialog,footer,[role=dialog],[hidden],[inert],[aria-hidden=true],[rel~=sponsored],.ad,.ads,[data-ad],.paywall')) continue
+    let u
+    try { u = new URL(a.getAttribute('href'),document.baseURI) } catch { continue }
+    const section = /^\/(?:[a-z][\w-]{1,20}\/){1,2}index\.s?html?$/i.test(u.pathname) &&
+      a.closest('ul,ol,nav,[role=navigation]') && /电影|电视剧|体育|综艺|动漫|纪录片/.test(a.closest('ul,ol,nav,[role=navigation]').innerText.replace(term,''))
+    // Some category rails attach short attribution fields to every entry.
+    // Require the published local navigation link, never a redirect or token.
+    const query = [...u.searchParams]
+    const nav = query.length && a.closest('nav,ul,ol,[role=navigation]')
+    if (query.length && (!nav || query.length > 4 || new Set(query.map(([k])=>k)).size !== query.length ||
+        !/电影|电视剧|体育|综艺|动漫|纪录片/.test(nav.innerText.replace(term,'')) ||
+        query.some(([k,v])=>!/^(?:_?source_?|from|ref|lastp|utm_source|utm_medium)$/i.test(k) || !/^[a-z0-9_-]{1,32}$/i.test(v)))) continue
+    if (u.origin !== location.origin || u.username || u.password || u.hash ||
+        !/^https?:$/.test(u.protocol) || u.href === location.href ||
+        !/^\/(?:[\w-]{1,40}\/){0,3}(?:[\w-]{1,40}(?:\.s?html?)?)?\/?$/i.test(u.pathname) ||
+        (!section && !/^\/(?:movies?|films?|tv|series|drama|cartoon|anime|music|sports?|channels?|shows?|categories|category|topics?|video|list|vodtype|documentary|variety)(?:[/.]|$)/i.test(u.pathname)) ||
+        /\/(?:redirect|go|out|logout|login|user|account|buy|join|delete|download|payment)(?:[/.]|$)/i.test(u.pathname)) continue
+    return u.href
+  }
+  return ''
+}
+
 function findSearchEntry({searchOnly=false}={}) {
   if (document.querySelector('#challenge-running,#challenge-stage,form#challenge-form')) return ''
   for (const a of document.querySelectorAll('a[href]:not([download])')) {
@@ -39,6 +69,12 @@ function findSearchEntry({searchOnly=false}={}) {
   const noEntry = () => !document.querySelector('article,video,.video-card,.video-item') &&
     document.querySelector('dialog.age-gate form[method=post],dialog[data-age-gate] form[method=post]')
     ? {loginRequired:'age'} : ''
+  // Address bulletins advertise mirrors, not a searchable local catalogue.
+  if (!searchOnly && !document.querySelector('input:not([type=hidden]),textarea,video,.video-card,.video-item,[role=search],[data-player],.age-gate,dialog,[role=dialog]') &&
+      [...document.querySelectorAll('h1,h2,h3')].some(h=>h.getClientRects().length &&
+        /(?:最新地址|最新網址|最新网址|永久地址|永久网址|永久網址|域名发布|域名發布)/.test(h.innerText)) &&
+      /(?:线路|線路|域名|备用地址|備用地址|地址发布|地址發布)/.test(document.body.innerText) &&
+      ![...document.links].some(a=>a.origin===location.origin && a.pathname!==location.pathname && a.getClientRects().length)) return {entryNotice:true}
   if (searchOnly) return noEntry()
   // A portal can have a single, clearly advertised local library entrance.
   // Only follow a repeated, visible navigation link, never a mirror or a gate.
@@ -72,6 +108,12 @@ function findSearchEntry({searchOnly=false}={}) {
 function advertisedSearch(keyword) {
   const term = String(keyword || '').trim()
   if (!term || term.length > 256) return ''
+  // Ignore stale schema on an address bulletin. Never follow a mirror.
+  if (!document.querySelector('input:not([type=hidden]),textarea,video,.video-card,.video-item,[role=search],[data-player],.age-gate,dialog,[role=dialog]') &&
+      [...document.querySelectorAll('h1,h2,h3')].some(h=>h.getClientRects().length &&
+        /(?:最新地址|最新網址|最新网址|永久地址|永久网址|永久網址|域名发布|域名發布)/.test(h.innerText)) &&
+      /(?:线路|線路|域名|备用地址|備用地址|地址发布|地址發布)/.test(document.body.innerText) &&
+      ![...document.links].some(a=>a.origin===location.origin && a.pathname!==location.pathname && a.getClientRects().length)) return ''
   const route = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:search|query|find|lookup|sousuo|vodsearch)(?:\.(?:php|html?|aspx?))?\/?$/i
   function substitute(raw, value) {
     let u
@@ -138,7 +180,7 @@ async function submitSearch(keyword, expanded = false) {
     return !el.disabled && !el.readOnly && el.getClientRects().length &&
       style.visibility !== 'hidden' && style.opacity !== '0'
   }
-  const looksLikeSearch = /search|query|keyword|检索|檢索|搜索|搜寻|搜尋|查询|关键词|关键字|關鍵字|検索|キーワード|검색/i
+  const looksLikeSearch = /search|query|keyword|\b(?:suche[n]?|recherche[r]?|buscar|ricerca|zoeken|pesquisa[r]?|szukaj)\b|检索|檢索|搜索|搜寻|搜尋|查询|关键词|关键字|關鍵字|検索|キーワード|검색/i
   const targets = []
   // Responsive headers can collapse their search box to a single icon.
   // Only consider an explicit local GET form with a visible submit control.
@@ -189,13 +231,38 @@ async function submitSearch(keyword, expanded = false) {
   if (!target && expanded !== true) {
     // Header switches can reveal a search box, but never opt into an
     // agreement, age declaration, subscription or other account choice.
-    const reveal = [...document.querySelectorAll('button,[role=button],[role=switch][aria-checked=false]')].find(btn =>
+    let reveal = [...document.querySelectorAll('button,[role=button],[role=switch][aria-checked=false]')].find(btn =>
       !btn.closest('[role=dialog],dialog,[aria-modal=true],.age-gate,[data-consent],.consent,[data-paywall]') &&
       !btn.matches('[aria-expanded=true],[aria-checked=true],[aria-disabled=true]') &&
       !btn.form && !btn.closest('a,form,.ad,.ads,[data-ad],[data-ad-slot],[inert],[aria-hidden=true]') &&
       !btn.hasAttribute('formaction') && visible(btn) &&
       [btn.textContent,btn.title,btn.getAttribute('aria-label')].some(v =>
-        /^(?:打开|展開|展开|開啟|进入|進入|显示|顯示|切换至|open |show )?(?:(?:站内|站內)?(?:搜索|搜寻|搜尋|检索|檢索)(?:视频|視頻|影片|電影|电影|作品|内容|內容|框)?|検索|검색|search(?: videos?| films?| movies?| titles?)?)$/i.test(v?.trim())))
+        /^(?:打开|展開|展开|開啟|进入|進入|显示|顯示|切换至|open |show )?(?:(?:站内|站內)?(?:搜索|搜寻|搜尋|检索|檢索)(?:视频|視頻|影片|電影|电影|作品|内容|內容|框)?|検索|검색|suche[n]?|recherche[r]?|buscar|ricerca|zoeken|pesquisa[r]?|szukaj|search(?: videos?| films?| movies?| titles?)?)$/i.test(v?.trim())))
+    // Some headers render the magnifier as a plain control next to a
+    // collapsed search input. Only expand one locally paired, visible
+    // toggle. Never submit its form or open a link on its behalf.
+    if (!reveal) {
+      const controls = []
+      const scope = 'header,[role=banner],[role=search],.header,.site-header'
+      const reject = 'form,a,label,dialog,[role=dialog],[role=menu],[role=switch],[data-href],[data-url],[onclick],[hidden],[inert],[aria-disabled=true],[aria-hidden=true],[aria-expanded=true],[aria-modal=true],.ad,.ads,[data-ad],[data-ad-slot],[data-consent],.consent,.age-gate,[data-paywall]'
+      for (const btn of document.querySelectorAll(':is(header,[role=banner],[role=search],.header,.site-header) :is(div,span,button,i)[class*="search" i]')) {
+        if (!/(?:^|\s)(?:search[-_](?:btn|button|open|toggle|icon)|(?:btn|toggle|open|icon)[-_]search)(?:\s|$)/i.test(btn.getAttribute('class')) ||
+            btn.closest(reject) || !btn.closest(scope) || !visible(btn) || btn.form ||
+            btn.querySelector('a,input,button,form,textarea,[role=button],[data-url],[onclick]') ||
+            !/^(?:搜索|搜尋|检索|検索|search|suche|recherche|buscar)?$/i.test(btn.textContent.trim()) ||
+            [btn.title,btn.getAttribute('aria-label')].some(v=>v && !/^(?:打开|展开|open )?(?:搜索|搜尋|检索|検索|search|suche|recherche|buscar)$/i.test(v.trim()))) continue
+        const area=btn.closest(scope)
+        const boxes=[...area.querySelectorAll('input:not([type=hidden]),textarea,[contenteditable=true]')]
+        const field=boxes[0]
+        if (boxes.length!==1 || !['text','search'].includes(field.type) || field.disabled || field.readOnly ||
+            visible(field) || field.form || field.closest('dialog,[role=dialog],.ad,.ads,[data-ad],[inert]') ||
+            !(field.type==='search' || looksLikeSearch.test([field.name,field.id,field.placeholder,field.parentElement?.className,field.ariaLabel].join(' ')))) continue
+        if (btn.matches('[aria-controls]') && !document.getElementById(btn.getAttribute('aria-controls'))?.contains(field)) continue
+        controls.push(btn)
+        if (controls.length>1) break
+      }
+      if (controls.length===1) reveal=controls[0]
+    }
     if (reveal && globalThis.__lgSearchOpened !== reveal) {
       globalThis.__lgSearchOpened = reveal
       reveal.click()
@@ -236,7 +303,7 @@ async function submitSearch(keyword, expanded = false) {
   el.dispatchEvent(new Event('change', { bubbles: true }))
   const scope = form || el.parentElement.closest('.input-group,[role=search],.search,.search-box,[class*="search" i],[id*="search" i]') || el.parentElement
   const buttons = [...scope.querySelectorAll('button,input[type=submit],[role=button]')].filter(btn =>
-    visible(btn) && !btn.hasAttribute('formaction') && !btn.closest('a,.ads,.ad,[data-ad],[inert],[aria-disabled=true],[aria-hidden=true]') &&
+    btn !== globalThis.__lgSearchOpened && visible(btn) && !btn.hasAttribute('formaction') && !btn.closest('a,.ads,.ad,[data-ad],[inert],[aria-disabled=true],[aria-hidden=true]') &&
     !/取消|关闭|重置|清空|清除|历史|记录|登录|cancel|clear|reset|close|history|sign-in|login/i.test([btn.textContent,btn.title,btn.ariaLabel,btn.className].join(' ')) &&
     (!btn.form || btn.form === form) && !/^(reset|file)$/.test(btn.type))
   let button = buttons.find(btn =>
@@ -249,14 +316,18 @@ async function submitSearch(keyword, expanded = false) {
   // Some SPA search boxes bind only a click handler to an adjacent icon.
   // Require a single unambiguous local control; never click links or submit
   // an unrelated form when the scope or purpose is unclear.
+  // An unlabeled header input may use a neighboring search glyph.
+  const headerSearch = scope.closest('header,[role=banner]') && scope === el.parentElement &&
+    /(?:^|[-_\s])search(?:$|[-_\s])/i.test(scope.className+' '+scope.id)
   if (!form && !button && !buttons.length && !scope.matches('body,html,main') &&
       scope.querySelectorAll('input,textarea,[contenteditable=true]').length === 1 &&
-      (el.type === 'search' || looksLikeSearch.test([el.name,el.placeholder,el.id].join(' ')))) {
+      (headerSearch || el.type === 'search' || looksLikeSearch.test([el.name,el.placeholder,el.id].join(' ')))) {
     const icons = [...scope.querySelectorAll('div,span,i')].filter(icon =>
-      visible(icon) && !icon.contains(el) &&
+      icon !== globalThis.__lgSearchOpened && visible(icon) && !icon.contains(el) &&
       !icon.closest('a,form,button,label,[role=button],[role=dialog],dialog,[role=switch],[aria-hidden=true],[aria-disabled=true],[aria-expanded],.ad,.ads,[data-ad],[inert]') &&
-      /(?:^|\s)(?:search[-_]?(?:button|btn|submit|icon)|(?:button|btn|submit|icon)[-_]?search)(?:$|\s)/i.test(
-        [icon.id,icon.getAttribute('class')].join(' ')) &&
+      (/(?:^|\s)(?:search[-_]?(?:button|btn|submit|icon)|(?:button|btn|submit|icon)[-_]?search)(?:$|\s)/i.test(
+        [icon.id,icon.getAttribute('class')].join(' ')) ||
+        headerSearch && /(?:^|\s)icon[-_](?:nav|header|top)[-_]search(?:$|\s)/i.test(icon.getAttribute('class'))) &&
       (!icon.textContent.trim() || /^(?:搜索|搜尋|检索|檢索|検索|검색|search)$/i.test(icon.textContent.trim())))
     if (icons.length === 1) button = icons[0]
   }
@@ -296,6 +367,11 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     // Some engines return a short HTTP 200 notice then redirect to the
     // homepage. Treat that separately from an empty search or access gate.
     const notice = (document.body?.innerText || '').trim()
+    if (!custom.card && !custom.link && !document.querySelector('input:not([type=hidden]),textarea,video,.video-card,.video-item,[role=search],[data-player],.age-gate,dialog,[role=dialog]') &&
+      [...document.querySelectorAll('h1,h2,h3')].some(h=>h.getClientRects().length &&
+        /(?:最新地址|最新網址|最新网址|永久地址|永久网址|永久網址|域名发布|域名發布)/.test(h.innerText)) &&
+      /(?:线路|線路|域名|备用地址|備用地址|地址发布|地址發布)/.test(document.body.innerText) &&
+      ![...document.links].some(a=>a.origin===location.origin && a.pathname!==location.pathname && a.getClientRects().length)) return {...empty(''),entryNotice:true}
     if (notice.length < 600 && !document.querySelector('article,video,main [data-player],form input[type=password]')) {
       const msg = notice.replace(/\s+/g,'')
       if (/(?:请|請|需要|必须|必須)(?:先)?登[录錄入].{0,12}(?:搜索|搜尋|檢索|检索)|登[录錄入][后後].{0,6}(?:搜索|搜尋|檢索|检索)|(?:signin|login)to(?:use)?search/i.test(msg))
@@ -304,6 +380,20 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
           !/登录|登錄|登入|注册|註冊|会员|會員|验证|驗證|权限|權限|captcha|(?:log|sign)in/i.test(msg))
         return {items:[], next:'', searchClosed:true}
     }
+    // A successful HTTP response can carry only a retry notice. Inline
+    // errors beside real results and login prompts must never trigger this.
+    if (notice.length > 0 && notice.length <= 160 &&
+        !/验证|驗證|登录|登入|登錄|注册|會員|权限|限制|captcha|access denied|sign in|log in|没有找到|无结果|暂无|no results/i.test(notice) &&
+        !document.querySelector('a[href],form,input,video,article,[data-player],[role=dialog],dialog') &&
+        /失败|失敗|异常|異常|错误|錯誤|failed|error/i.test(notice) &&
+        /重试|重試|重新加载|重新載入|稍后再试|稍後再試|retry|try again/i.test(notice) &&
+        ([...document.querySelectorAll('.error,[role=alert],[data-error],[class*="-error"]')].some(el=>
+          el.getClientRects().length && el.innerText?.trim() === notice) ||
+         // A short, standalone failure document need not have an error class.
+         // Do not treat an empty search or a partial result rail as a failure.
+         !document.querySelector('button,iframe,[role=button],.captcha,.age-gate,[data-consent],[data-sitekey],[data-paywall]') &&
+         /^(?:(?:页面|数据|列表|搜索结果|网络|内容)?(?:加载|请求|获取)?失败|网络异常|网络错误)[，,。！!\s]*(?:请)?(?:稍后)?(?:重试|再试|重新加载)[。.!！\s]*$/u.test(notice)))
+      return {...empty(''),transientError:true}
     if (globalThis.__lgSearchUnchanged?.(options.keyword))
       return {items: [], next:'', unchanged:true}
   }
@@ -377,7 +467,7 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
       if (!href || href === current) continue
       const labels = [text(a), a.title, a.getAttribute('aria-label')].map(clean)
       const next = custom.next || a.relList?.contains('next') || a.matches('.next,.next-page,#next,.next > a') ||
-        labels.some(s => /^(?:下一?页|下一?頁|次へ?|next(?: page)?|older|다음)\s*[»›→>]*$/i.test(s))
+        labels.some(s => /^(?:下一?页|下一?頁|次へ?|next(?: page)?|older|weiter|nächste(?: seite)?|suivant(?:e)?|siguiente|próxima|volgende|avanti|다음)\s*[»›→>]*$/i.test(s))
       if (pageNumber(href) && pageNumber(href) <= number) continue
       if (next) return href
       if (a.closest(pager) && (Number(text(a)) === number + 1 || /^[›»→>]$/.test(text(a)))) numeric ||= href
@@ -658,7 +748,7 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     }
   }
 
-  function image(el, thumbnails, lazyImages = enabled.has('lazy')) {
+  function image(el, thumbnails, lazyImages = enabled.has('lazy'), alternates) {
     if (!el || omit(el) || el.closest(otherContent)) return ''
     const a = el.closest('a[href]')
     const img = el.querySelector('img') || el
@@ -700,6 +790,9 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
       const lazy = [data.src, data.lazySrc, data.lazyload, data.echo, data.lazy, data.url, bg(img), bg(el)].map(valid).find(Boolean)
       best ||= large || variants.at(-1)?.src || lazy
       thumb = valid(data.thumb) || variants[0]?.src || lazy || source
+      // src can be the only working URL after a lazy CDN link expires.
+      // Keep it behind an explicit full-size image, never ahead of it.
+      if (source && source !== best && source !== thumb) alternates?.push(source)
     }
     best ||= source
     if (best && thumb && thumb !== best) thumbnails[best] = thumb
@@ -920,7 +1013,29 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
       if (source.type === 'page' && embeds.has(source.url)) source.embedded = true
     }
     const rank = s => s.type !== 'page' ? 0 : embeds.has(s.url) ? 1 : 2
-    return [...sources.values()].sort((a,b) => rank(a)-rank(b))
+    const sorted = [...sources.values()].sort((a,b) => rank(a)-rank(b))
+    // A "play" shortcut may select a different line than the labelled episode.
+    // Prefer the explicit control only for the same work AND episode. Do not
+    // alter files, embedded frames, or a page already selected by the user.
+    if (!schema && detail && !related && !options.mixShelf && !custom.card && sorted.length > 1 &&
+        rank(sorted[0]) === 2 && !playPath.test(from.pathname)) {
+      const route = source => {
+        const target = new URL(source.url)
+        return target.origin === from.origin && !target.search && !target.hash &&
+          target.pathname.match(/^(.*\/(?:vodplay|vplay|watch|play)\/)(\d+)-\d+-(\d+)(?:\.html?)?\/?$/i)
+      }
+      const first = route(sorted[0])
+      if (first && filmId(from) === first[2] && +first[3] > 0) {
+        const index = sorted.findIndex(s => {
+          const label = s.name.match(/^第\s*(\d{1,4})\s*[集话話期回]$/)
+          if (!label || +label[1] !== +first[3]) return false
+          const other = route(s)
+          return other && other[1] === first[1] && other[2] === first[2] && +other[3] === +first[3]
+        })
+        if (index > 0) sorted.unshift(...sorted.splice(index,1))
+      }
+    }
+    return sorted
   }
   function associated(root, href, title, streams) {
     if (related && !options.parent) return []
@@ -1203,10 +1318,20 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     const images = new Set()
     const pages = new Set(), large = new Set()
     const imageNoise = unrelated + ',' + protectedMedia + ',.video-card,.movie-card,.video-item,.movie-item,.thumb-preview,.ad-image,.promoted'
-    let cover = isDetail && !custom.image && thumb?.closest(imageNoise) ? '' : image(thumb, thumbnails)
-    if (!cover && resolvePlayer) {
-      const poster = first(root, 'video[poster]')
-      if (poster && !poster.closest(unrelated)) cover = url(poster.getAttribute('poster'))
+    const alternates = []
+    let cover = isDetail && !custom.image && thumb?.closest(imageNoise) ? '' : image(thumb, thumbnails, enabled.has('lazy'), alternates)
+    if (resolvePlayer && (!cover || isDetail && !custom.image)) {
+      // Only the primary player may provide a second poster for this work.
+      const poster = isDetail && primary ? primary : !cover && first(root, 'video[poster]')
+      if (poster && root.contains(poster) && !poster.closest(isDetail ? imageNoise : unrelated)) {
+        const src = url(poster.getAttribute('poster'))
+        if (!cover) cover = src
+        else if (src) alternates.push(src)
+      }
+    }
+    if (isDetail && !custom.image && root === document && cover) {
+      const meta = document.head?.querySelector('meta[property="og:image"]')
+      if (meta && meta !== thumb) alternates.push(image(meta, thumbnails))
     }
     const selector = related ? 'img,a.sample-box,[data-image]' :
       custom.image ? custom.image + ',' + gallery : isDetail ? samples : imageSelector + ',' + gallery
@@ -1264,6 +1389,8 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     }
     const item = { title, code, cover, ...(placeholder && {lazyPoster:true}), url: href, images: stills, thumbnails, ...md, magnets: items, shares, streams, ...(torrents.length && {torrents}),
       related: associated(root, href, title, streams) }
+    const backups = unique(alternates).filter(v => v !== cover && v !== thumbnails[cover])
+    if (backups.length) item.alternateCovers = backups
     return classify(item,isDetail ? root : null,pages.size,large.size)
   }
   function structuredData() {
@@ -1330,7 +1457,10 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
   function officialSearch() {
     const site = platform
     if (!site || !site.hosts.includes(location.hostname))
-      return enabled.has('official') ? empty('请先安装与当前网站匹配的适配配置') : null
+      // A missing binding only disables the adapter. Never infer platform
+      // permissions, but still run the explicitly selected local DOM rules.
+      return enabled.has('official') && !enabled.has('cards') && !enabled.has('rows') && !online && !custom.card
+        ? empty('请先安装与当前网站匹配的适配配置') : null
     const searchPath = new RegExp(site.searchPath)
     const workPath = new RegExp(site.work, site.workFlags)
     const optional = value => value ? ',' + value : ''
@@ -1529,6 +1659,7 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     if (gate) return { items: [gate], next: '' }
   }
   const entries = structuredData()
+  const episodePath = /^\/[a-z]{1,10}\/\d{3,16}\/\d{3,16}\.s?html?$/i
   function detailRecord() {
     if (!detail) {
       const gate = accessPanel()
@@ -1542,7 +1673,20 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     const videoView = options.parent?.url === current && mediaRoute.test(location.pathname) && !browseRoute(new URL(current)) &&
       (filmId(new URL(current)) || identifier(new URL(current)) || /\/[^/]+\/[^/]+/.test(location.pathname)) &&
       document.querySelector('[class*="video" i][class*="container" i],.video-player,[data-player],meta[property="og:type"][content^="video"]')
-    if (!item.accessNote && !item.streams.length && (primary || resolvePlayer && (videoView || playPath.test(location.pathname) && !browseRoute(new URL(current)))))
+    // An episode page may mount the video only when opened in the actual
+    // player. Keep the published page, never infer a stream from its IDs.
+    const pendingEpisode = resolvePlayer && detail && auto && !custom.card && !custom.link && options.parent?.url &&
+      episodePath.test(location.pathname) && !browseRoute(new URL(current)) &&
+      new URL(options.parent.url).origin === location.origin && new URL(options.parent.url).pathname === location.pathname &&
+      !document.querySelector(protectedMedia + ',.age-gate,.captcha-container,dialog[open],[aria-modal=true]') &&
+      all(document,'[id$="-player-wrap" i],#player-wrap,[id$="-player-container" i],#player-container').filter(el=>{
+        const ratio=el.clientWidth/el.clientHeight
+        return el.clientWidth>=400 && el.clientHeight>=220 && ratio>1.1 && ratio<2.6 &&
+          el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+          el.parentElement?.closest('[class*="player-video" i],[class*="video-player" i],[data-player]') &&
+          !el.closest(unrelated+','+tiles+',aside,a,header,[inert],[aria-hidden=true],.teaser,[data-trailer]')
+      }).length===1
+    if (!item.accessNote && !item.streams.length && (primary || pendingEpisode || resolvePlayer && (videoView || playPath.test(location.pathname) && !browseRoute(new URL(current)))))
       item.streams.push({url: current, name: '播放页', type: 'page'})
     if ((entry || item.streams.length) && !item.contentTypes.includes('视频')) item.contentTypes.unshift('视频')
     return item
@@ -1568,6 +1712,14 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
   // a title echo, and a repeated grid of video posters. Don't promote a
   // generic home feed, a conflicting query string or adjacent recommendations.
   const posterResult = '.post:has(figure a[href] img),.video-card:has(a[href] img),.video-item:has(a[href] img)'
+  // A visible, echoed query plus a repeated grid of timed video articles
+  // is stronger evidence than a bare query parameter on a home feed.
+  const videoGrid = 'article[class*="video" i]:has(a[href] img)'
+  const echoedGrid = queryMatches && ![...pageUrl.searchParams].some(([key,v]) =>
+    /^(?:q|s|wd|k|kw|keywords?|query|term|search|word)$/i.test(key) && clean(v) !== term) &&
+    !/未找到|没有找到|暂无结果|没有结果|no results|nothing found/i.test(document.title+' '+text(document.querySelector('h1,.no-results,.empty-results'))) && !custom.card && !custom.link && clean(document.title).includes(term) &&
+    all(document,'form input').some(e=>['search','text'].includes(e.type) && e.getClientRects().length && clean(e.value) === term) &&
+    all(document,videoGrid).filter(e=>!e.closest(unrelated) && /\d{1,3}:\d\d/.test(text(e))).length >= 2
   const pathResult = !detail && !options.recent && !!term && !custom.card && !custom.link &&
     (online || enabled.has('cards')) && clean(document.title).includes(term) &&
     ![...pageUrl.searchParams].some(([k,v]) => /^(?:q|s|wd|k|kw|keywords?|query|term|search|word)$/i.test(k) && clean(v) !== term) &&
@@ -1607,13 +1759,86 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     const key = href || item.magnets[0]?.uri || item.shares[0]?.url || item.streams[0]?.url || item.torrents?.[0]
     if (seen.has(key)) return
     if (href && (item.cover || item.lazyPoster) && !custom.card &&
-        (verifiedQuery && (root.matches('.video-card,.video-item,[itemtype$="/VideoObject"],[itemtype$="/Movie"]') ||
+        (echoedGrid && root.matches(videoGrid) && item.duration && !root.closest('.trending,.featured,.suggestions') &&
+          all(root,'a[href]:has(img)').some(a=>a.href===href) ||
+         verifiedQuery && (root.matches('.video-card,.video-item,[itemtype$="/VideoObject"],[itemtype$="/Movie"]') ||
          workRoute(new URL(href))) || pathResult && root.matches(posterResult) &&
           !root.closest('.suggestions,.featured,.trending,[data-sponsored]') &&
           all(root,'a[href]:has(img)').some(a=>a.href===href)))
       item.searchHit = true
     seen.add(key)
     items.push(item)
+  }
+  // A SPA often retains the home page title. Only accept a highlighted,
+  // visible local navigation item pointing back to the current category.
+  function selectedChannel() {
+    return all(document,'nav a[href],[role=navigation] a[href],li a[href]').some(a => {
+      if (a.textContent.trim() !== term || a.origin !== location.origin || a.pathname !== location.pathname ||
+          a.username || a.password || a.hash || a.closest(unwanted+',dialog,footer,[hidden],[aria-hidden=true]') ||
+          !a.getClientRects().length || !a.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false
+      const active = el => el && (el.matches('[aria-current=page],[aria-selected=true]') ||
+        [...el.classList].some(c => /(?:^|[-_])(?:active|selected|current)$/i.test(c)))
+      return (active(a) || active(a.closest('li'))) && a.search === location.search
+    })
+  }
+  if (options.channel && options.channel === current && auto && online && term && !custom.card && !custom.link &&
+      (clean(document.title).includes(term) || all(document,'h1,[aria-current=page]').some(el=>text(el)===term) || selectedChannel())) {
+    const rows = new Map()
+    for (const a of all(document,'a[href]:has(img)')) {
+      if (rows.size >= 160) break
+      if (a.closest(unrelated + ',header,form,dialog,[download],[hidden],[data-advertisement],.trending,.suggestions')) continue
+      const address = url(a.getAttribute('href'),true)
+      if (!address || address === current || rows.has(address)) continue
+      const u = new URL(address)
+      // A series ID followed by a particular episode ID, not an album index.
+      const part = episodePath.test(u.pathname) &&
+        a.getClientRects().length && a.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+        !a.closest('[inert],[aria-hidden=true],.teaser,[data-trailer]') &&
+        (a.title || a.querySelector('img').alt) && !/[?&](?:auth|access_token|session|url|redirect)=/i.test(u.search)
+      if (redirect(u) || browseRoute(u) || !(part || /^\/v\/[\w-]{4,150}={0,2}(?:\.s?html?)?\/?$/i.test(u.pathname) ||
+          workRoute(u) && (filmId(u) || identifier(u)))) continue
+      const card = a.closest('li,article,[class*="-item"],[class*="-card"]')
+      const cell = card && all(card,'a[href]:has(img)').every(b=>b.href===a.href) ? card : a
+      const caption = clean(a.title || a.querySelector('img').alt ||
+        all(cell,'a[href]').find(b=>b.href===a.href && text(b))?.textContent)
+      if (!caption || caption.length>180 || /预告|花絮|试看|广告|推广|预约|trailer|teaser/i.test(caption)) continue
+      const row = record(a,a,address,false)
+      if (!row.cover && !row.lazyPoster) continue
+      row.title=caption
+      if (!row.tags.includes(term)) row.tags.push(term)
+      rows.set(address,row)
+    }
+    // A live channel may itself have one mounted main player. Its title,
+    // poster and page are a live entry, never used as a film's detail data.
+    if (!rows.size && /^\/live\/[\w-]{1,64}\/(?:index\.s?html?)?$/i.test(location.pathname) &&
+        !location.search && !location.hash && !document.querySelector('[data-paywall],.paywall,.age-gate,.trial-tip')) {
+      const mounted = all(document,'video').filter(v=>!v.loop && v.clientWidth>=320 && v.clientHeight>=180 &&
+        !v.closest(unrelated+',a,header,dialog,.video-ad,.ad-playing') &&
+        v.closest('#player,.player,[data-player],[class*="player" i],[id*="player" i]'))
+      const primary = mounted.filter(v=>v.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+        (v.currentSrc || v.src || v.srcObject || v.querySelector('source[src]')))
+      const caption = clean(document.querySelector('meta[property="og:title"]')?.content || document.title)
+      const cover = url(primary[0]?.getAttribute('poster')) || url(document.querySelector('meta[property="og:image"]')?.content)
+      const matches=caption.includes(term) && caption.length<=140 &&
+        !/预约|预告|花絮|试看|推广|宣传片|trailer|teaser/i.test(caption)
+      // On a busy channel the player shell can precede the <video> or its
+      // poster. Revisit this document only, never publish an empty shell.
+      if (matches && !document.querySelector('dialog[open],[aria-modal=true],[data-login-required],[data-sitekey],.captcha,.ad-playing')) {
+        if (mounted.length===1 && !mounted[0].error && (!primary.length || !cover))
+          return {items:[],next:'',pendingPlayer:true}
+        if (cover && !mounted.length && !document.querySelector('video,audio,iframe[allowfullscreen]')) {
+          const shells=all(document,'#player,.player,[data-player],[id$="player" i],[class$="player" i]').filter(el=>
+            el.clientWidth>=320 && el.clientHeight>=180 && el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+            !el.closest(unrelated+',a,header,dialog,.video-ad,.ad-playing,.preview,.trailer,[inert],[aria-hidden=true]'))
+          if (shells.length===1) return {items:[],next:'',pendingPlayer:true}
+        }
+      }
+      if (primary.length===1 && cover && matches) {
+        rows.set(current,{title:caption,cover,url:current,code:'',images:[],actors:[],tags:[term,'直播'],thumbnails:{},
+          magnets:[],shares:[],related:[],streams:[{url:current,type:'page',name:'频道直播'}]})
+      }
+    }
+    return {items:[...rows.values()],next:''}
   }
   const selector = custom.card || [(online || enabled.has('cards')) && cardSelector, enabled.has('rows') && rowSelector].filter(Boolean).join(',')
   function readCards(selector, scope = document) {
@@ -1729,6 +1954,92 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     for (const section of sections) readCards(selector, section)
   }
   if (!items.length) readCards(selector)
+  // Card layouts often link the poster and its running time together,
+  // with the caption in a sibling. Identify repeated works, not a whole
+  // results container, a clock in an article or a suggested sidebar.
+  if (options.autoRules === true && online && !Object.values(custom).some(Boolean) &&
+      (!items.length || verifiedQuery || auto && enabled.has('catalog'))) {
+    const candidates = new Map()
+    const skip = unrelated + ',' + pager + ',header,dialog,form,[download],[hidden],[inert],[aria-hidden=true],.trending,.featured,.suggestions,.teaser,[data-trailer]'
+    const timer = /^(?:(?:\d{1,2}):)?\d{1,3}:[0-5]\d$/
+    const label = el => {
+      const value = clean(el)
+      return value && value.length <= 200 && !timer.test(value) &&
+        !/^(?:播放|视频|封面|图片|高清|标清|预览|详情|更多|加载中|play|poster|video|thumbnail|image|watch|more|HD|UHD|[0-9]+p)$/i.test(value) ? value : ''
+    }
+    for (const a of all(document,'a[href]:has(img),a[href]:has(figure),a[href]:has([class*="duration" i])').slice(0,600)) {
+      if (candidates.size >= 160) break
+      const address = url(a.getAttribute('href'), true)
+      if (!address || current === address || next === address || candidates.has(address) || seen.has(address) || a.closest(skip)) continue
+      const u = new URL(address)
+      if (redirect(u) || browseRoute(u) || /[?&](?:auth|token|access_token|session|next|return|target)=/i.test(u.search)) continue
+      const media = mediaRoute.test(u.pathname) || /^\/v\/?$/i.test(u.pathname) && identifier(u)
+      if (!media && !/^\/(?:[a-z]|detail|show|clip|shorts?)\/[\w-]{5,150}(?:\.s?html?)?\/?$/i.test(u.pathname)) continue
+      if (!a.getClientRects().length || !a.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue
+      const duration = all(a,'time,span,em,i,div,strong,b,small').slice(0,48)
+        .filter(e=>!e.matches('time[datetime]') && !e.closest('time[datetime],.date,.published,[itemprop=datePublished]'))
+        .map(text).find(t=>timer.test(t))
+      // A small play badge on a poster may be the only video marker.
+      // Confirm the caption links to the same work in the same compact row.
+      // A publication time by itself never counts as the duration of a work.
+      let caption = ''
+      if (!duration && a.querySelector('img') && a.querySelector('[class*="-play" i],[class*="play-icon" i],[aria-label="播放" i],[aria-label="play" i]')) {
+        const cell = a.parentElement
+        if (cell && cell.matches('li,article,[class*="item" i]') && cell.childElementCount<=6 &&
+            all(cell,'a[href]').length<=5 && !cell.querySelector('form,[download]')) {
+          const heading = all(cell,'h2 a[href],h3 a[href],h4 a[href],.title a[href]')
+            .find(t=>t!==a && t.href===address && !t.closest(skip) && t.getClientRects().length)
+          if (heading && heading.checkVisibility({opacityProperty:true,visibilityProperty:true}))
+            caption=label(text(heading))
+        }
+      }
+      // Some video tiles omit a timer. Require a real work identifier,
+      // poster, named heading and playback badge in the same visible link.
+      if (!duration && !caption && media && (filmId(u) || identifier(u)) && a.querySelector('img') &&
+          !a.querySelector('a,form,button,[role=button],iframe,video,[download],.ad,[data-ad]')) {
+        const badge = a.querySelector('[class*="videoPlay" i],[class*="video-play" i],[class*="play-icon" i],[aria-label="播放"],[aria-label="play" i]')
+        const heading = a.querySelector(titleSelector + ',[class*="videoTitle" i]')
+        if (badge && heading && badge !== heading && [badge,heading].every(el => el.getClientRects().length &&
+            !el.closest('[hidden],[inert]') && el.checkVisibility({opacityProperty:true,visibilityProperty:true})))
+          caption = label(text(heading))
+      }
+      if (!duration && !caption) continue
+      let title = caption || label(a.title) || label(text(first(a,titleSelector + ',[class*="title" i]'))) ||
+        label(a.querySelector('img')?.alt) || label(a.getAttribute('aria-label'))
+      if (!title || term && !title.toLowerCase().includes(term.toLowerCase())) {
+        const lines = (a.innerText || '').split(/\r?\n/).map(label).filter(Boolean)
+        const matching = term && lines.find(t=>t.toLowerCase().includes(term.toLowerCase()))
+        title = matching || title || lines[0]
+      }
+      if (!title) {
+        let cell = a.parentElement
+        for (let hop=0; cell && hop<3; hop++,cell=cell.parentElement) {
+          if (cell.matches('body,main,section') || cell.childElementCount>9 || all(cell,'a[href]').length>5) break
+          const other = all(cell,'a[href]').find(b=>b!==a && b.href===a.href && !b.closest(skip) && label(text(b)))
+          if (other) { title=label(text(other)); break }
+        }
+      }
+      if (!title || /预告|花絮|广告|推广|预约|trailer|teaser/i.test(title)) continue
+      if (!media && !a.closest('[class*="video" i],[class*="news" i],[class*="item" i]') && !a.querySelector('[class*="duration" i]')) continue
+      candidates.set(address,{a,title,duration,media})
+    }
+    if (candidates.size >= 2) for (const [href,{a,title,duration,media}] of candidates) {
+      if (items.length >= 500) break
+      const row=record(a,a,href,false)
+      // Hide generic site marks. A verified, timed search hit can use
+      // its own detail-page poster when the list image is a placeholder.
+      if (!row.cover && !row.lazyPoster) {
+        if (!(verifiedQuery && media && duration && a.querySelector('img') &&
+            title.toLowerCase().includes(term.toLowerCase()))) continue
+        row.lazyPoster=true
+      }
+      row.title=title
+      if (duration) row.duration=duration
+      if (verifiedQuery && media) row.searchHit=true
+      items.push(row)
+      seen.add(href)
+    }
+  }
   if ((!items.length || verifiedQuery) && (online || enabled.has('cards')) && !custom.card && !custom.link) {
     // A poster link and a separate heading often point at the same work.
     // Group them before the loose anchor fallback loses the title or cover.
@@ -1750,6 +2061,19 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
           break
         }
       }
+    }
+  }
+  // A short watch URL can omit the word "video". Only take a public
+  // poster within a video result tile, never a channel, user or carousel.
+  if (verifiedQuery && online && !custom.card && !custom.link) {
+    for (const a of all(document,'a[href]:has(img[alt])')) {
+      if (items.length >= 500) break
+      const href = url(a.getAttribute('href'),true)
+      if (!href || seen.has(href) || !/^\/v\/[a-z0-9_-]{3,100}\/?$/i.test(new URL(href).pathname) ||
+          !a.closest('[class*="video" i],li') || a.closest(unrelated + ',.trending,.featured,.suggestions') ||
+          !clean(a.querySelector('img[alt]')?.alt) || !a.getClientRects().length ||
+          !a.closest('[class*="video" i]') && !/\d{1,3}:\d\d/.test(text(a))) continue
+      collect(a)
     }
   }
   if (verifiedQuery && (online || enabled.has('cards')) && !custom.card && !custom.link) {
@@ -1810,6 +2134,37 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
       if (clean(a.title || a.querySelector('img')?.alt || text(a))) collect(a)
     }
   }
+  // A single work may have a separate cover and a "watch now" sibling.
+  // Require one poster, the very same work ID and a local player route.
+  if (verifiedQuery && auto && online && !custom.card && !custom.link && items.length) {
+    const byUrl = new Map(items.map(row=>[row.url,row]))
+    for (const link of all(document,'a[href]')) {
+      if (!playText.test(text(link)) || link.closest(unrelated + ',' + protectedMedia + ',[download]') ||
+          !link.getClientRects().length) continue
+      const address = url(link.getAttribute('href'),true)
+      if (!address) continue
+      const target = new URL(address)
+      const id = filmId(target)
+      if (!id || !playPath.test(target.pathname) || redirect(target) || browseRoute(target)) continue
+      let node = link.parentElement
+      for (let depth=0; node && depth<3; depth++,node=node.parentElement) {
+        if (node.matches('body,main,nav,section,aside,header,footer')) break
+        const posters = all(node,'a[href]:has(img)')
+        if (!posters.length) continue
+        if (posters.length !== 1 || posters[0].closest(unrelated)) break
+        const row = byUrl.get(url(posters[0].getAttribute('href'),true))
+        if (row && row.searchHit && !row.accessNote && !row.streams.length && filmId(new URL(row.url)) === id &&
+            compatible(new URL(row.url),target,row.title,text(link))) {
+          const player = onlineSources(link,row.url,row.title).find(s=>s.url===address)
+          if (player) {
+            row.streams.push(player)
+            row.related = unique([address,...(row.related || [])])
+          }
+        }
+        break
+      }
+    }
+  }
   // Search selectors often describe a different layout than the site home.
   // Retry only the list with the built-in selectors, retaining the same
   // templates and the configured detail parser for subsequent requests.
@@ -1868,7 +2223,7 @@ function advanceOfficialPage({page} = {}, {platform} = {}) {
 
 // Serialized into an isolated world. Only operate a page's own explicit
 // playback control. Never make declarations or accept access conditions.
-function revealPlayer() {
+function revealPlayer(options) {
   const visible = el => el.getClientRects().length && !el.closest('[hidden],[inert],[aria-hidden=true]') &&
     (!el.checkVisibility || el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))
   if (globalThis.__lgRevealed === location.href ||
@@ -1877,6 +2232,16 @@ function revealPlayer() {
     visible(el) && !el.form && !el.closest('form,a[href],aside,nav,footer,[disabled],[aria-disabled=true],[data-ad],.ad,.ads,[data-sponsored],.recommend,.related,.preview,.trailer,.subscribe,.vip,.paywall,[data-href],[data-url],[target]') &&
     /^(?:立即观看|立即觀看|立即播放|播放正片|播放视频|播放影片|开始播放|開始播放|从头看|從頭看|在线播放|播放|play(?: now| video)?|watch now)$/i.test(
       (el.innerText || el.getAttribute('aria-label') || el.title || '').replace(/^[\s▶►▷]+/,'').trim()))
+  // Some player libraries mount their media element on the first play.
+  // Only the actual playback surface may start an unlabelled button.
+  if (!matches.length && options?.playback && !document.querySelector('video,audio,.login-required,.paywall,[data-drm],.captcha-container,.ad-playing')) {
+    const controls = [...document.querySelectorAll('.fp-player .fp-controls .fp-play:not([href])')].filter(el=>{
+      const box=el.closest('.fp-player')
+      return visible(el) && box.clientWidth>=320 && box.clientHeight>=180 && !el.textContent.trim() &&
+        !el.closest('a[href],form,[disabled],[aria-disabled=true],[target],[download],[data-url],[data-href],aside,nav,footer,.ad,.ads,[data-ad],[data-sponsored],.preview,.trailer,.recommend,.related,.subscribe,.vip,.is-playing,.is-paused,.is-ad')
+    })
+    if (controls.length===1) matches.push(controls[0])
+  }
   if (!matches.length || matches.length>2 || (matches.length===2 && matches[0].parentElement!==matches[1].parentElement)) return false
   globalThis.__lgRevealed = location.href
   matches[0].click()
@@ -1906,4 +2271,4 @@ function actionPagination(target) {
   return false
 }
 
-module.exports = { revealPlayer, actionPagination, inspectPage, findSearchEntry, advertisedSearch, submitSearch, templates, advanceOfficialPage }
+module.exports = { revealPlayer, actionPagination, inspectPage, findChannel, findSearchEntry, advertisedSearch, submitSearch, templates, advanceOfficialPage }

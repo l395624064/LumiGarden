@@ -172,3 +172,19 @@ test('search uses the enhanced profile without saving it or escalating a restric
   assert(seen.some(q=>q.mode==='detail'));assert(seen.every(q=>q.templates.includes('hidden')&&!q.templates.includes('deep')));
   assert.equal(JSON.stringify(p),saved);
 });
+
+test('each site begins its first detail before the remaining cards, including continuation batches',async t=>{
+  t.mock.method(require('node:os'),'freemem',()=>8*1024**3);
+  const f=scenario(12,3);
+  f.args.workers=1;
+  for(let round=0;round<2;round++){
+    f.log.length=0;
+    const result=await runSearch(f.args);
+    const reads=f.log.filter(s=>s.startsWith('D'));
+    assert.equal(new Set(reads.slice(0,12)).size,12);
+    assert.equal(reads.length,36);
+    assert.equal(result.items.length,(round+1)*36);
+    assert(result.items.every(x=>x.streams.length===1));
+    assert.equal(f.tracker.live,0);
+  }
+});

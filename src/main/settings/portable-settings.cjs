@@ -1,10 +1,10 @@
 'use strict';
 const fs=require('node:fs/promises');
-const general=['magnetAction','similarLimit'];
+const general=['magnetAction','similarLimit','closeToTray'];
 const player=['quality','focusQuality','sourceAttempts','pageBatch','roomFullscreen','roomGuide','roomVolume','wallLimit','wallMinSeconds','wallMaxSeconds','wallRandom','randomStart','jumpEnabled','jumpMinutes','jumpPercent','startCount','quickOpen'];
 function pick(obj,fields){
   return Object.fromEntries(fields.filter(k=>Object.hasOwn(obj,k)&&(
-    typeof obj[k]==='boolean'||Number.isSafeInteger(obj[k])||
+    typeof obj[k]==='boolean'||(k!=='closeToTray'&&Number.isSafeInteger(obj[k]))||
     k==='magnetAction'&&['thunder','copy','system'].includes(obj[k])||
     ['focusQuality','quality'].includes(k)&&['auto','360','480','720','1080'].includes(obj[k])
   )).map(k=>[k,obj[k]]));

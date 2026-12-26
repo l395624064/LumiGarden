@@ -31,6 +31,8 @@ const searchReport=(()=>{
     NETWORK:'在内置浏览器打开来源站，检查连接和域名是否可用。',
     CLOSED:'原站已关闭搜索，当前只能按公开首页的作品标题匹配。',
     ACTION:'请通过「需要用户操作」打开原站，完成选择后重试本站。',
+    DIRECTORY:'当前页仅发布地址，请由本人核对实际站点，再修改网站入口。',
+    SEARCHFAIL:'原站结果加载失败，请稍后重试，不需要修改关键词。',
     ENTRY:'检查搜索地址、关键词占位符和搜索框配置。',
     CONFIG:'检查网站是否启用，以及采集模板和选择器是否合法。',
     PAGE:'检查下一页按钮或分页地址，已显示的结果可继续使用。',
@@ -51,6 +53,8 @@ const searchReport=(()=>{
       http>=400&&http<600?'HTTP-'+http:
       /超时|timed? ?out/i.test(detail)?'TIMEOUT':
       /ERR_|网络|连接失败|fetch failed|DNS/i.test(detail)?'NETWORK':
+      /原站为地址发布页/.test(detail)?'DIRECTORY':
+      /原站搜索结果加载失败/.test(detail)?'SEARCHFAIL':
       /搜索框|搜索入口|搜索地址/.test(detail)?'ENTRY':
       /配置|采集方案|启用网站|选择器/.test(detail)?'CONFIG':
       /翻页|分页|下一页/.test(detail)?'PAGE':

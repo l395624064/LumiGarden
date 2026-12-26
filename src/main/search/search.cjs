@@ -1,7 +1,7 @@
 'use strict';
 const { setTimeout: sleep } = require('node:timers/promises');
 const os=require('node:os');
-const { inspectPage,findSearchEntry,advertisedSearch,submitSearch,advanceOfficialPage,revealPlayer,actionPagination } = require('./crawler.cjs');
+const { inspectPage,findChannel,findSearchEntry,advertisedSearch,submitSearch,advanceOfficialPage,revealPlayer,actionPagination } = require('./crawler.cjs');
 const {platformConfig,pageContext,officialSite,withinSite,searchPage}=require('./platforms.cjs');
 const diagnostics=require('../../shared/report.js');
 const siteRules=require('../../shared/site-rules.js');
@@ -102,6 +102,9 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
     siteId:site.id,origin:diagnostics.address(url||site.url),...(site.private&&{private:true}),
     ...(!opts.recent&&searchPage(url,opts.keyword)&&{searchUrl:url})});
   const statuses=tasks.map(t=>cursor?.statuses?.[prior.indexOf(t)]||initialStatus(t));
+  // A denied, non-work poster must not monopolise every *fresh* lookup.
+  // Never store this in the cursor, the UI, or the website configuration.
+  const posterRetries=new WeakMap();
   const concurrency=Math.max(1,Math.min(3,workers));
   // Search URLs can differ yet lead to the same detail. Only share reads
   // between equivalent parsers, and only for the lifetime of this search.
@@ -188,7 +191,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           await sleep(plan.delay,null,{signal});
           if(browser.url()!==plan.url)throw err;
           attemptUrl=plan.url;
-          await browser.load(plan.url);
+          await browser.load(plan.url,!!platform&&!opts.recent&&searchPage(plan.url,opts.keyword));
         }
       }
     }
@@ -228,13 +231,13 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           catch{signal.throwIfAborted();} // Normal inspection still checks all gates.
           await sleep(Math.max(0,ms-(Date.now()-start)),null,{signal});
         }
-        const read=async (tab,mode,address,parent,offset=0)=>{
+        const read=async (tab,mode,address,parent,offset=0,channel)=>{
           if(api){
             const adapter=api==='archive'?require('./archive.cjs').readArchive:require('./peertube.cjs').readPeerTube;
             return adapter({origin,mode,url:address,keyword:opts.keyword,recent:!!opts.recent,signal,profile:p,fetchJSON:tab.fetchJSON});
           }
           tab.checkResponse?.();
-          const options={...p,mode,keyword:opts.keyword,recent:!!opts.recent,parent};
+          const options={...p,mode,keyword:opts.keyword,recent:!!opts.recent,parent,...(channel&&{channel})};
           const inspect=()=>tab.call(inspectPage,options,{deferCovers:mode==='list'});
           let record;
           const early=!platform&&mode!=='list'&&p.wait===1000;
@@ -257,6 +260,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             if(!err.loginRequired)throw err;
             // Client-side sites often restore a session after the first paint.
           }
+          if((record?.searchClosed||record?.entryNotice||record?.transientError)&&!record.blocked&&!record.items.length)return record;
           if(record?.searchClosed&&!record.blocked)return record;
           const result=record?.items[0];
           const loginPrompt=/登录|登入/.test(record?.blocked||'')&&!/验证|限制/.test(record.blocked);
@@ -266,13 +270,30 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             await sleep(Math.max(800,p.wait),null,{signal});
             record=await inspect();
           }
+          // Some live channels keep their only video invisible until its
+          // source is attached. Re-inspect that document without navigating
+          // again. Never treat the placeholder itself as a playable row.
+          for(let poll=0;poll<10&&channel&&record.pendingPlayer&&!record.blocked&&
+              !record.items.length&&tab.url()===channel;poll++){
+            await sleep(500,null,{signal});
+            if(tab.url()!==channel)break;
+            record=await inspect();
+          }
           // Results may be mounted separately from the search box. Give a
           // busy client-rendered page one last bounded wait, never resubmit.
-          if(mode==='list'&&(!platform||!opts.recent||p.mixShelf)&&!record.blocked&&!record.searchClosed&&!record.items.length&&
+          if(mode==='list'&&!record.pendingPlayer&&(!platform||!opts.recent||p.mixShelf)&&!record.blocked&&!record.searchClosed&&!record.items.length&&
              await tab.waitForMount?.(platform?'official':'results'))record=await inspect();
           if(platform&&!opts.recent&&mode==='list'&&!record.blocked&&!record.searchClosed&&!record.noMatches&&!record.items.length&&
               !p.selectors?.card&&!p.selectors?.link&&searchPage(tab.url(),opts.keyword)&&tab.posters){
-            const rows=await tab.posters(opts.keyword,Math.min(8,limit-seen.size),offset);
+            let retry;
+            if(!offset&&!seen.size&&attempts>1){
+              const old=posterRetries.get(task),round=task.trying||1;
+              retry={round,misses:old?.round===round-1?old.misses:[]};
+              posterRetries.set(task,retry);
+            }
+            const rows=await tab.posters(opts.keyword,Math.min(8,limit-seen.size),offset,retry);
+            status.posterReads=(status.posterReads||0)+1;
+            status.posterHits=(status.posterHits||0)+rows.length;
             // A poster can mount a login dialog or finish hydrating into regular links.
             if(!rows.length&&!offset&&searchPage(tab.url(),opts.keyword))record=await inspect();
             else record.items=rows;
@@ -349,7 +370,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           visited.add(key);
           status.message='正在读取第 '+(++status.pages)+' 页';notify();
           const browser=page(0);
-          let catalog,data;
+          let catalog,data,channel;
           const autoSearch=!opts.recent&&!api&&!platform&&!p.search&&status.pages===1;
           phase=status.pages>1?'翻页':opts.recent?'最近更新':autoSearch?'网站首页':'站内检索';
           attemptUrl=url;
@@ -379,6 +400,12 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             if(p.templates.includes('catalog')){
               const home=await browser.call(inspectPage,{...p,mode:'list',keyword:opts.keyword});
               if(home.blocked)throw new AccessError(home.blocked);
+              if(home.entryNotice)throw Error('原站为地址发布页，请检查网站配置中的入口');
+              if(p.autoRules && !Object.values(p.selectors||{}).some(Boolean) &&
+                 (!opts.field || ['all','genre'].includes(opts.field))){
+                const entry=await browser.call(findChannel,opts.keyword);
+                if(typeof entry==='string' && web(entry) && new URL(entry).origin===origin)channel=entry;
+              }
               catalog=home.items.filter(row=>matches(row,{keyword:opts.keyword,field:'title'}) ||
                 (!opts.field||opts.field==='all'||opts.field==='genre')&&row.tags?.includes(opts.keyword.trim()));
             }
@@ -389,6 +416,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             // link. Never chain portal links or submit the same form twice.
             for(let hop=0;!submitted&&hop<2;hop++){
               const entry=await browser.call(findSearchEntry,{searchOnly:hop>0});
+              if(entry?.entryNotice)throw Error('原站为地址发布页，请检查网站配置中的入口');
               if(typeof entry!=='string'||!web(entry)||new URL(entry).origin!==origin||
                  visited.has(pageKey(entry))||entry===browser.url())break;
               visited.add(pageKey(entry));
@@ -420,7 +448,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
               }
               if(!data){
                 data=await read(browser,'list',attemptUrl);
-                if(!data.searchClosed&&!data.items.length&&!data.next)await recover();
+                if(!data.searchClosed&&!data.entryNotice&&!data.transientError&&!data.items.length&&!data.next)await recover();
               }
             }
             else if(!await recover()){
@@ -486,6 +514,29 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             }
           }
           data??=await read(browser,'list',url);
+          if(data.transientError&&!data.items.length&&!data.noMatches&&!data.searchClosed){
+            // A successful HTTP response may contain only a failed JS widget.
+            // Repeat only a confirmed same-origin GET on the very first page,
+            // never an interactive submission, verification or pagination.
+            status.transient=true;
+            if(!retries&&!autoSearch&&!api&&!action&&!opts.recent&&status.pages===1&&
+                (p.search||platform)&&browser.canRepeatSearch?.(url)){
+              status.message='搜索结果暂时加载失败，正在重试';notify();
+              await sleep(retryMs,null,{signal});
+              if(browser.canRepeatSearch(url)){
+                retries++;
+                await browser.load(url,!!platform&&searchPage(url,opts.keyword));
+                browser.checkResponse?.();
+                data=await read(browser,'list',url);
+              }
+            }
+            if(data.transientError&&!data.items.length){
+              status.searchFailed=true;
+              throw Error('原站搜索结果加载失败，请稍后重试');
+            }
+          }
+          if(data.noMatches)status.noMatches=true;
+          if(data.entryNotice)throw Error('原站为地址发布页，请检查网站配置中的入口');
           if(data.searchClosed){
             status.searchClosed=true;
             if(!autoSearch)throw Error('原站已关闭站内搜索');
@@ -503,6 +554,42 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             data={items:catalog,next:''};
             task.fallback=true;
           }
+          // A navigation rail can mount after the search box on a busy SPA.
+          // Inspect the original document again only when it is still visible.
+          if(!channel&&autoSearch&&catalog&&p.autoRules&&!data.items.length&&!data.next&&
+             !status.emptyQuery404&&!data.noMatches&&!data.searchClosed&&browser.url()===site.url&&
+             (!opts.field||['all','genre'].includes(opts.field))&&!Object.values(p.selectors||{}).some(Boolean)){
+            const late=await browser.call(findChannel,opts.keyword);
+            if(typeof late==='string'&&web(late)&&new URL(late).origin===origin)channel=late;
+          }
+          if(channel && !status.emptyQuery404 && !data.noMatches && !data.searchClosed && !data.next &&
+             !data.items.length && !visited.has(pageKey(channel)) && !catalog.some(row=>row.streams?.length)){
+            phase='本站频道';attemptUrl=channel;
+            visited.add(pageKey(channel));
+            await browser.load(channel);
+            await checkList(browser);
+            if(browser.url()===channel){
+              const section=await read(browser,'list',channel,null,0,channel);
+              if(section.items.length){
+                data=section;
+                task.channel=true;
+                task.fallback=true;
+              }
+            }
+          }
+          // Keep independent, matching clips as separate results. Never
+          // attach a clip to a different work or substitute it for a film.
+          if(catalog?.length && p.autoRules && data.items.length && !data.items.some(r=>r.streams?.length) &&
+             !status.emptyQuery404 && !data.noMatches && !data.searchClosed && !task.channel){
+            const ids=new Set(data.items.map(row=>pageKey(row.url)));
+            const clips=catalog.filter(row=>row.streams?.some(s=>s.type==='page' && s.url===row.url) &&
+              matches(row,{keyword:opts.keyword,field:'title'}) && !ids.has(pageKey(row.url)));
+            if(clips.length){
+              data.items.push(...clips);
+              task.fallback=true;
+              task.supplement=true;
+            }
+          }
           const scroll=!!(config?.scrollResults&&data.scrollable&&!data.next&&!data.nextAction&&!opts.recent&&
             !p.selectors?.card&&!p.selectors?.link&&browser.scrollResults&&searchPage(browser.url(),opts.keyword));
           renderedPage=scroll||data.posterOffset?status.pages:data.currentPage||0;
@@ -510,8 +597,8 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           if(Number.isSafeInteger(data.totalPages)&&data.totalPages>0)status.totalPages=data.totalPages;
           if(platform&&!api&&!opts.recent&&searchPage(url,opts.keyword)&&!searchPage(browser.url(),opts.keyword))
             throw new AccessError('未进入搜索结果页，请在内置浏览器中检查登录或验证提示');
-          if(data.unchanged&&!catalog)throw Error('提交后搜索结果未更新，请检查搜索框或设置搜索地址');
-          if(catalog && !data.items.length){
+          if(data.unchanged&&!catalog?.length)throw Error('提交后搜索结果未更新，请检查搜索框或设置搜索地址');
+          if(catalog?.length && !data.items.length){
             task.fallback=true;
             data.items=catalog;
             data.next='';
@@ -524,9 +611,16 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
           task.listUrl=api?url:browser.url();
           task.officialResults=!!platform && !opts.recent && searchPage(task.listUrl,opts.keyword);
           visited.add(pageKey(task.listUrl));
+          status.candidates=(status.candidates||0)+data.items.length;
           task.pending=data.items.slice();
           completeCovers=data.completeCovers;
           prioritize(task.pending,opts);
+          // Resolve known matching players before similar catalogue-only
+          // entries within a limited detail budget. Final sort is unchanged.
+          if(p.autoRules && !platform && !opts.recent && !p.search && (!opts.priority||opts.priority==='auto')){
+            const playable=new Set(task.pending.filter(row=>row.streams?.length && matches(row,opts)));
+            if(playable.size)task.pending.sort((a,b)=>Number(playable.has(b))-Number(playable.has(a)));
+          }
           task.nextAction=data.posterOffset?{page:renderedPage+1,posters:true,offset:data.posterOffset}:
             scroll?{page:renderedPage+1,scroll:true}:
             !platform&&data.nextAction?.generic&&data.nextAction.page===renderedPage+1?data.nextAction:
@@ -537,7 +631,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
         }
         // Persist plain rows, never a live tab, while other sites get their
         // first chance. Direct lists need no second renderer or detail pass.
-        if(bounded&&views[0]&&task.pending.some(r=>api!=='archive'&&(r.url!==task.listUrl||r.related?.length)&&
+        if(bounded&&(views[0]||listOnly)&&task.pending.some(r=>api!=='archive'&&(r.url!==task.listUrl||r.related?.length)&&
           !(platform&&r.official===platform&&r.streams?.some(s=>s.type==='page'&&s.url===r.url)))){
           if(completeCovers)await completeCovers();
           if(listOnly){
@@ -699,7 +793,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
       if(status.emptyQuery404&&!seen.size)status.message='原站未找到匹配结果，请换用片名或编号重试';
       if(task.fallback){
         status.catalogUsed=true;
-        status.message+=status.searchClosed?' · 站内搜索已关闭，仅按首页标题匹配':' · 站内无结果，已按首页片名补搜';
+        status.message+=task.channel?' · 已按本站同名频道补搜':task.supplement?' · 已补充首页同名视频':status.searchClosed?' · 站内搜索已关闭，仅按首页标题匹配':' · 站内无结果，已按首页片名补搜';
       }
     } catch(err) {
       if(signal.aborted)status.message='已停止';
@@ -738,7 +832,14 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
         task.trying=round;
         await scan(task,statuses[n],limit,firstPass);
         if(firstPass&&task.resume&&task.pending.length&&task.seen.size<limit){
-          detailsQueue.push(()=>scanWithRecovery(task,n,limit));
+          // A slow player / related-page chain on site A must not consume
+          // every detail slot before the other sites get their first turn.
+          const firstLimit=Math.min(limit,task.seen.size+1);
+          detailsQueue.push(async()=>{
+            await scanWithRecovery(task,n,firstLimit);
+            if(!signal.aborted&&task.resume&&task.pending.length&&task.seen.size<limit)
+              remainingQueue.push(()=>scanWithRecovery(task,n,limit));
+          });
           return;
         }
         const s=statuses[n];
@@ -747,7 +848,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
         if(!best||task.rows.length>=best.task.rows.length)best={task:{...task},s};
         // Access restrictions, unsafe form replay and explicit server retry
         // policies must not be treated as transient empty search results.
-        if(s.emptyQuery404||s.searchClosed||s.verifyUrl||s.loginSiteId||s.warnings?.some(w=>/^WARN-(?:HTTP-4|HTTP-50[234]|LOGIN|VERIFY|RATE|CONFIG)/.test(w.code))||
+        if(s.noMatches||s.emptyQuery404||s.searchClosed||s.searchFailed||s.verifyUrl||s.loginSiteId||s.warnings?.some(w=>/^WARN-(?:HTTP-4|HTTP-50[234]|LOGIN|VERIFY|RATE|CONFIG|DIRECTORY)/.test(w.code))||
            task.rows.some(i=>i.accessNote&&/登录|验证|付费|会员|权限/.test(i.accessNote))||
            tasks.some(t=>t!==task&&t.site===task.site&&t.rows.some(hasResource)))break;
         if(firstPass&&round<count&&!task.seen.size){
@@ -762,7 +863,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
       }
     }finally{delete task.trying;}
   }
-  const detailsQueue=[],retryQueue=[];
+  const detailsQueue=[],remainingQueue=[],retryQueue=[];
   async function fairBatch(){
     // Keep presentation order independent of dispatch. A site with several
     // profiles gets one turn, rotating profiles on subsequent scrolls.
@@ -807,6 +908,9 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
       await Promise.all(Array.from({length:Math.min(phase.length,concurrency)},worker));
     }
     await drainPhase(first);
+    // No renderer is retained between turns. Always use the original absolute
+    // limit so a restarted task cannot consume another site's allowance.
+    await drainPhase(remainingQueue);
     // Share unused quota among already loaded lists. Don't navigate another
     // page, restart a blocked site or spend a second per-site allowance.
     const extra=new Map();
@@ -948,7 +1052,22 @@ async function waitForMount(kind){
   if(kind!=='official'&&document.readyState==='complete'&&!busy()&&!document.querySelector('#root,#app,#__next,#__nuxt,[data-v-app],[data-reactroot]'))return false;
   const selector=kind==='official'?'main a[href] img,main .video-card,[class*="video-list-item" i],[class*="result" i] a[href] img,[data-play-url]':kind==='input'?'input[type=text],input[type=search],input:not([type]),[role=searchbox]':
     'main a[href] img,.search-results a[href],.result-list a[href],.video-item,.video-card,article a[href]';
-  const first=()=>[...document.querySelectorAll(selector)].find(visible);
+  // Some results are repeated JS posters with no anchors. Two visible
+  // poster/title pairs are sufficient to end the mount wait. Eligibility,
+  // overlays, text, query and destination are still checked at selection.
+  const first=()=>{
+    const ready=[...document.querySelectorAll(selector)].find(visible);
+    if(ready||kind!=='official')return ready;
+    let poster;
+    for(const card of document.querySelectorAll('[class*="video" i]:is([class*="list-item" i],[class*="card" i],[role=listitem])')){
+      if(!visible(card)||!card.closest('[class*="search" i],[class*="result" i]')||
+         !card.querySelector('[class*="title" i][title]'))continue;
+      const pic=card.querySelector('[class*="poster" i]>img,[class*="cover" i]>img');
+      if(!pic||!visible(pic.parentElement))continue;
+      if(poster)return poster;
+      poster=card;
+    }
+  };
   const initial=first();
   if(initial&&(kind==='input'||kind==='official'&&!busy()))return true;
   for(let i=0;i<(kind==='official'?26:15);i++){
@@ -1013,7 +1132,7 @@ function emptySearchNotice(){
 }
 // Only a repeated list of clearly marked video posters on a verified search
 // page qualifies. Never click buttons, actions, overlays, or ambiguous cards.
-function selectPoster({term,index}){
+function selectPoster({term,index,misses}){
   const visible=el=>!!el?.getClientRects().length&&el.checkVisibility({visibilityProperty:true,opacityProperty:true});
   if([...document.querySelectorAll('dialog[open],[role=dialog],[aria-modal=true],.login-mask,.age-gate,.captcha,.paywall,[data-consent]')].some(visible))return;
   if(![...document.querySelectorAll('input[type=search],form input,[role=search] input,[class*="search" i] input')].some(el=>{
@@ -1033,11 +1152,17 @@ function selectPoster({term,index}){
     const label=card.querySelector('[class*="title" i][title]');
     if(!visible(poster)||!visible(label)||!label.title.trim()||label.title.length>320)continue;
     const image=poster.querySelector('img');
-    const src=image.currentSrc||image.getAttribute('src')||image.getAttribute('data-src')||image.getAttribute('data-original');
-    if(!src)continue;
+    // A data URI or an empty lazy placeholder can precede the real URL.
+    // Use only this very poster's declared HTTP image.
     let cover;
-    try{cover=new URL(src,location.href);}catch{continue;}
-    if(!/^https?:$/.test(cover.protocol)||cover.username||cover.password)continue;
+    for(const src of [image.currentSrc,image.getAttribute('src'),image.getAttribute('data-src'),image.getAttribute('data-original')]){
+      if(!src?.trim())continue;
+      try{
+        const u=new URL(src,location.href);
+        if(/^https?:$/.test(u.protocol)&&!u.username&&!u.password&&u.href!==location.href){cover=u;break;}
+      }catch{}
+    }
+    if(!cover)continue;
     // Only bind an explicit duration label from this verified card.
     const duration=card.querySelector('[class*="duration" i],[class*="time-label" i]')?.innerText?.trim();
     candidates.push({poster,title:label.title.trim(),cover:cover.href,
@@ -1045,12 +1170,20 @@ function selectPoster({term,index}){
     if(candidates.length>=500)break;
   }
   if(candidates.length<2||!candidates[index])return;
+  // Only skip an unchanged prefix on a new attempt. A reordered list,
+  // different artwork or changed title always starts from the new first row.
+  let advance=0;
+  while(index===0&&advance<2&&advance+1<candidates.length&&
+        misses?.[advance]?.title===candidates[advance].title&&
+        misses[advance].cover===candidates[advance].cover)advance++;
+  index+=advance;
   const {poster,title,cover,duration}=candidates[index];
   poster.scrollIntoView({behavior:'instant',block:'center'});
   const rect=poster.getBoundingClientRect();
-  if(rect.width<100||rect.height<60||!poster.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)))return;
+  if(rect.width<100||rect.height<60)return;
+  if(!poster.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)))return {layoutPending:true};
   poster.click();
-  return {title,cover,...(duration&&{duration}),more:candidates.length>index+1};
+  return {title,cover,...(advance&&{advance}),...(duration&&{duration}),more:candidates.length>index+1};
 }
 const {beginSearch,beginPoster,waitPoster,takeSearch,pagePrompt}=require('../browser/popup-guard.cjs');
 function makePageFactory(createView,responseFor=()=>null,rememberList,renderList,markDetail) {
@@ -1142,7 +1275,7 @@ function makePageFactory(createView,responseFor=()=>null,rememberList,renderList
       },
       pager(target){return this.call(actionPagination,target);},
       scrollResults(keys){return this.call(scrollResults,keys);},
-      async posters(term,limit,offset=0){
+      async posters(term,limit,offset=0,retry){
         const source=wc.getURL(),rows=[],site=platformConfig(officialSite(source));
         let nextAt=0,end=offset+limit,skipped=0;
         for(let index=offset;index<end;index++){
@@ -1154,12 +1287,33 @@ function makePageFactory(createView,responseFor=()=>null,rememberList,renderList
           if(wc.isDestroyed()||wc.getURL()!==source||!beginPoster(wc,term))break;
           nextAt=Date.now()+1050;
           let row,url,inert;
+          const outcome={},pick={term,index};
+          if(!index&&retry?.misses?.length)pick.misses=retry.misses;
           try{
-            row=await this.call(selectPoster,{term,index});
-            if(row)inert=await waitPoster(wc,signal);
-          }finally{url=takeSearch(wc);}
-          if(!row)break;
+            row=await this.call(selectPoster,pick);
+            // A sticky toolbar or a rerender can temporarily cover the hit
+            // point after a scroll. No click has been made. Revalidate the
+            // whole card once, never clicking through a cover or dialog.
+            if(row?.layoutPending){
+              takeSearch(wc);
+              await sleep(180,null,{signal});
+              if(wc.isDestroyed()||wc.getURL()!==source||!beginPoster(wc,term))break;
+              nextAt=Date.now()+1050;
+              row=await this.call(selectPoster,pick);
+            }
+            if(row&&!row.layoutPending)inert=await waitPoster(wc,signal);
+          }finally{url=takeSearch(wc,outcome);}
+          if(!row||row.layoutPending)break;
           const more=row.more;
+          if(row.advance){
+            index+=row.advance;end+=row.advance;
+            delete row.advance;
+          }
+          if(retry&&index<2&&!offset&&!rows.length&&outcome.skippable&&more&&
+             row.title&&row.cover&&row.cover.length<=4096&&index<=retry.misses.length){
+            retry.misses=retry.misses.slice(0,index);
+            retry.misses.push({title:row.title,cover:row.cover});
+          }
           delete row.more;
           // One inert poster must not truncate the rail. Only advance inside
           // the validated list. Each click still checks overlays and origin.
@@ -1181,6 +1335,13 @@ function makePageFactory(createView,responseFor=()=>null,rememberList,renderList
         await this.settled();
         checkResponse();
         return true;
+      },
+      canRepeatSearch(url){
+        const r=responseFor(wc);
+        if(loginRedirect||httpStatus!==200||r?.status!==200||r.url!==url||wc.getURL()!==url)return false;
+        const u=new URL(url);
+        return u.origin===origin&&!u.username&&!u.password&&!u.hash&&
+          !/\b(?:login|logout|auth|captcha|verify|challenge|token|session|key|signature|password)\b/i.test(u.pathname+u.search);
       },
       async retryPlan(){
         const response=responseFor(wc);
@@ -1222,7 +1383,12 @@ function makePageFactory(createView,responseFor=()=>null,rememberList,renderList
         }
         catch(err){
           signal.throwIfAborted();
-          if(!wc.isDestroyed())wc.stop();
+          // A replacement navigation can reject loadURL while Chromium is
+          // still starting the next document. Calling stop() in that same
+          // dispatch can terminate the entire Electron process. Leave the
+          // failed load to the normal close/retry path on the next turn.
+          await new Promise(resolve=>setImmediate(resolve));
+          signal.throwIfAborted();
           if(loginRedirect)throw loginError();
           if(secureDirectory&&!wc.isDestroyed()&&['ERR_FAILED','ERR_ABORTED'].includes(err.code))
             return this.load(secureDirectory,true);

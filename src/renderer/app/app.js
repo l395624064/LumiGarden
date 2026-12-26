@@ -132,6 +132,7 @@ function fillGeneralSettings(){
   $('roomGuide').checked=watchConfig.roomGuide;
   $('wallLimit').value=watchConfig.wallLimit;$('quickOpenEnabled').checked=watchConfig.quickOpen;
   showQuickPreferences();
+  $('closeToTray').checked=settings.closeToTray!==false;
   $('magnetAction').value=settings.magnetAction;$('similarLimit').value=settings.similarLimit;
 }
 function showPreferences(){
@@ -139,7 +140,7 @@ function showPreferences(){
 }
 $('settingsForm').onsubmit=async e=>{
   e.preventDefault();
-  settings=await api.settings({magnetAction:$('magnetAction').value,similarLimit:Number($('similarLimit').value)});
+  settings=await api.settings({closeToTray:$('closeToTray').checked,magnetAction:$('magnetAction').value,similarLimit:Number($('similarLimit').value)});
   watchConfig=await api.watchSettings({pageBatch:$('stagePageBatch').valueAsNumber,quality:$('floatQuality').value,sourceAttempts:$('sourceAttempts').valueAsNumber,
     focusQuality:$('focusQuality').value,
     wallLimit:Number($('wallLimit').value),startCount:$('startCount').valueAsNumber,showGuide:$('showGuide').checked,quickOpen:$('quickOpenEnabled').checked,

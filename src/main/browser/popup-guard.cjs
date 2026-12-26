@@ -1,6 +1,46 @@
 'use strict';
 const {officialSite,platformConfig,withinSite,searchPage}=require('../search/platforms.cjs');
 
+// A single embedded page can spawn dozens of out-of-process frames, even
+// when the search scheduler is already down to one worker. Reserve slots
+// before navigation commits. Only count different cross-origin documents.
+// Weak keys avoid retaining a player or a closed search view.
+function frameBudget(now=Date.now){
+  const slots=new WeakMap();
+  return function overBudget(req,crawler){
+    if(req.resourceType!=='subFrame'&&req.resourceType!=='mainFrame')return false;
+    const wc=req.webContents;
+    if(!wc)return false;
+    if(req.resourceType==='mainFrame'){slots.delete(wc);return false;}
+    try{
+      if(!crawler&&wc.getType?.()!=='webview')return false;
+      const dest=new URL(req.url);
+      if(!/^https?:$/.test(dest.protocol))return false;
+      const origin=dest.origin;
+      if(new URL(wc.getURL()).origin===origin)return false;
+      let state=slots.get(wc);
+      if(!state){state={hosts:new Map(),nextCheck:0};slots.set(wc,state);}
+      const {hosts}=state,t=now(),limit=crawler?4:6;
+      if(!hosts.has(origin)&&hosts.size>=limit){
+        // Allow a player to switch providers in place after the previous
+        // frame leaves. Throttle tree reads even on pages with retry loops.
+        if(t<state.nextCheck)return true;
+        state.nextCheck=t+1000;
+        if([...hosts.values()].some(until=>until<=t)){
+          const active=new Set();
+          for(const f of wc.mainFrame.framesInSubtree){
+            try{active.add(new URL(f.url).origin);}catch{}
+          }
+          for(const [key,until] of hosts)if(until<=t&&!active.has(key))hosts.delete(key);
+        }
+        if(hosts.size>=limit)return true;
+      }
+      hosts.set(origin,t+10000);
+      return false;
+    }catch{return false;}
+  };
+}
+
 // Match the purpose of the popup, never a provider, domain or search term.
 // Only apply network filtering to views we own, not the shared session's
 // dedicated login windows, user images or playback manifests.
@@ -193,15 +233,22 @@ async function waitPoster(wc,signal){
   // Distinguish an inert tile from an attempted, rejected navigation.
   return !p.attempted&&pending.get(wc)===p&&!wc.isDestroyed()&&wc.getURL()===p.source;
 }
-function takeSearch(wc){
+function takeSearch(wc,outcome){
   const p=pending.get(wc);
+  // Do not reuse a rejected URL or carry a click across documents. Only the
+  // fact that a single, non-sensitive same-origin tile failed may be used.
+  if(outcome&&p?.poster&&p.skippable&&!p.url&&!wc.isDestroyed?.()&&p.source===wc.getURL())
+    outcome.skippable=true;
   pending.delete(wc);
   p?.ready?.();
   return p&&!wc.isDestroyed?.()&&p.source===wc.getURL()?p.url:undefined;
 }
 function rememberSearch(wc,details){
   const p=pending.get(wc);
-  if(p?.poster)p.attempted=true;
+  if(p?.poster){
+    p.multiple=!!p.attempted;
+    p.attempted=true;p.skippable=false;
+  }
   if(!p?.term||p.url||Date.now()>p.until||details.postBody||wc.getURL()!==p.source)return;
   try{
     const u=new URL(details.url);
@@ -212,6 +259,10 @@ function rememberSearch(wc,details){
       if(!u.search&&site?.workHosts.includes(u.hostname)&&new RegExp(site.work,site.workFlags).test(u.pathname)){
         p.url=u.href;
         p.ready?.();
+      }else if(!p.multiple&&u.protocol==='https:'&&site?.workHosts.includes(u.hostname)&&
+          !/%|\\/.test(u.pathname)&&!/(?:login|sign[-_]?in|sign[-_]?out|logout|oauth|auth|verify|captcha|challenge|consent|account|register|subscribe|checkout|payment|paywall|\/pay\b|\/vip\b|access)/i.test(u.pathname)&&
+          [...u.searchParams].every(([k,v])=>/^(?:src|source|from|ref|spm|utm_\w+|campaign|channel|ptag|share|platform|scene|t)$/i.test(k)&&/^[\w.-]{1,96}$/.test(v))){
+        p.skippable=true;
       }
       return;
     }
@@ -394,4 +445,4 @@ function protectView(wc,browse=false,onDenied){
     }
   });
 }
-module.exports={pagePrompt,protectView,popupRequest,beginSearch,beginPoster,waitPoster,takeSearch,playerLinks};
+module.exports={pagePrompt,protectView,popupRequest,frameBudget,beginSearch,beginPoster,waitPoster,takeSearch,playerLinks};

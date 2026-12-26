@@ -179,8 +179,16 @@ function mediaCommand(cmd,value,theater,selectOption){
   if(theater){
     const blocked='dialog[open],[aria-modal=true],[role=dialog],[role=alertdialog],input[type=password],'+
       '[data-sitekey],[data-paywall],.login-mask,.login-panel,.login-required,.age-gate,.captcha,.consent';
-    if([...document.querySelectorAll(blocked)].some(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})))
+    if([...document.querySelectorAll(blocked)].some(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})&&
+        !(theater===true&&globalThis.__lgIsPlayerPanel?.(el))))
       return cmd==='mixEnded'?{gate:true}:false;
+    if(cmd==='theaterStall'){
+      // Even in a nested player, the outer page can own the access prompt.
+      const stop='.paywall,.trial,.trial-tip,.preview-tip,.ad-countdown,.ad-playing,.video-ad,[data-members-only],'+
+        '[data-age-gate],[data-consent],[data-captcha],.age-check,.age-verification,.vip-only,.pay-mask,.subscribe-overlay,[data-trial],[data-paywall],[data-preview],[data-login-required],'+
+        '[class*="ad-skip"],[class*="skip_offset"],[class*="vast_video"],.vip-mask,.login-overlay,.captcha-container';
+      if([...document.querySelectorAll(stop)].some(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})))return false;
+    }
     if(theater===true)globalThis.__lgRebindPrimary?.();
     // Route only through the selected player frame. Do not enumerate ad
     // frames looking for media, extract URLs, or read a child document.
@@ -200,7 +208,32 @@ function mediaCommand(cmd,value,theater,selectOption){
     el.checkVisibility({checkVisibilityCSS:true,checkOpacity:true}))
     .sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
   if(cmd==='mixEnded')return {ended,width:video?.videoWidth,height:video?.videoHeight};
-  if(!video||document.querySelector('[role=dialog]:not([hidden])')?.getClientRects().length)return false;
+  const dialog=document.querySelector('[role=dialog]:not([hidden])');
+  if(!video||dialog?.getClientRects().length&&!(theater===true&&globalThis.__lgIsPlayerPanel?.(dialog)))return false;
+  if(cmd==='theaterStall'){
+    // Require an attempted, public start with no metadata, not a slow buffer,
+    // an explicit pause, an ad, a trial, or a handoff to protected media.
+    if(video.loop||video.mediaKeys||video.srcObject||video.played.length||video.buffered.length||
+      video.ended||video.currentTime||video.readyState||video.videoWidth||video.videoHeight||
+      video.closest('.ad-player,.promo,.trailer,[data-trailer],.trial,.paywall,[data-paywall],[data-sponsored]'))return false;
+    const error=[2,3,4].includes(video.error?.code);
+    const empty=theater==='nested'&&!video.currentSrc&&video.networkState===0&&
+      !video.getAttribute('src')&&!video.querySelector('source[src]')&&video.getAttribute('preload')!=='none';
+    // Some HLS widgets create an empty blob and keep it paused after the
+    // manifest transport fails. Passive pause alone must never switch lines.
+    const interrupted=theater==='nested'&&value?.failed===true&&video.networkState===2&&
+      video.currentSrc.startsWith('blob:')&&video.preload!=='none'&&
+      !video.closest('[data-drm],[data-encrypted],.drm-player,.preview-player,.preroll-player,[class*="creative-player" i]');
+    if(!error&&!empty&&!interrupted&&(video.paused||!video.currentSrc||video.networkState!==2))return false;
+    if(theater==='nested'&&(document.readyState==='loading'||video.clientWidth<innerWidth*.55||
+        video.clientHeight<innerHeight*.45||media.filter(el=>el.tagName==='VIDEO'&&el.clientWidth>=240&&
+          el.clientHeight>=130&&el.checkVisibility({opacityProperty:true,visibilityProperty:true})).length!==1))return false;
+    if((value?.round??value)===0){
+      video.__lgWaitingSource=video.currentSrc;
+      return true;
+    }
+    return Object.hasOwn(video,'__lgWaitingSource')&&video.__lgWaitingSource===video.currentSrc;
+  }
   // A native <source> can hang indefinitely before metadata. Chromium only
   // advances to the next format after an explicit error. Stay on this exact
   // public player and never pass its addresses back to the main process.
@@ -281,12 +314,172 @@ function mediaCommand(cmd,value,theater,selectOption){
 
 // Use only the site's published player, keeping its scripts and controls
 // together. No URLs, tokens or page content leave the isolated world.
-function theaterSurface(strictGates=false){
+// Flowplayer can report "paused" on an untouched splash before any media
+// exists. Only start its own visible transport button in the active theater.
+function startSplash(embedded=false){
+  if(globalThis.__lgRevealed||document.readyState==='loading'||
+    document.querySelector('video,audio,[data-drm]'))return false;
+  const visible=el=>el.clientWidth>0&&el.clientHeight>0&&el.checkVisibility({opacityProperty:true,visibilityProperty:true});
+  const blocked='dialog[open],[aria-modal=true],[role=dialog],[role=alertdialog],input[type=password],'+
+    '[data-sitekey],[data-paywall],[data-age-gate],[data-consent],.login-mask,.login-panel,.login-required,.age-gate,.captcha,.consent,'+
+    '.paywall,.trial,.trial-tip,.ad-countdown,.video-ad,.ad-playing,.is-ad,.vip-mask,.captcha-container';
+  if([...document.querySelectorAll(blocked)].some(visible))return false;
+  const buttons=[...document.querySelectorAll('.is-splash.is-paused .fp-player .fp-controls .fp-play:not([href])')].filter(visible);
+  if(buttons.length!==1)return false;
+  const button=buttons[0],box=button.closest('.fp-player');
+  if(!box||box.clientWidth<Math.max(320,innerWidth*.65)||box.clientHeight<Math.max(180,innerHeight*.55)||
+    button.textContent.trim()||button.closest('a[href],form,[inert],[hidden],[aria-hidden=true],[disabled],[aria-disabled=true],'+
+    '[target],[download],[data-url],[data-href],aside,nav,footer,.ad,.ads,[data-ad],[data-sponsored],.preview,.trailer,'+
+    '.recommend,.related,.subscribe,.vip,.is-playing,.is-error,.is-loading,.is-finished,.is-seeking'))return false;
+  if(embedded){
+    if(document.readyState!=='complete'||document.querySelector('iframe,object,embed')||
+      button.closest('[data-login-required],.age-check,.age-verification,.subscribe-overlay,[data-trial]')||
+      /login|verify|subscribe|buy|download|登录|验证|下载|购买|开通/i.test([button.ariaLabel,button.title].join(' ')))return false;
+    const r=button.getBoundingClientRect();
+    if(!button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))return false;
+  }
+  globalThis.__lgRevealed=location.href;
+  button.click();
+  return true;
+}
+
+// If a standalone player failed and we returned to the work page, the same
+// embedded player may be waiting for its transport button. Inspect only the
+// one frame in the foreground. Never ask it for addresses or page content.
+function splashFrame(){
+  const visible=el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})&&el.getClientRects().length;
+  const gates='dialog[open],[aria-modal=true],[role=dialog],[role=alertdialog],input[type=password],'+
+    '[data-sitekey],[data-paywall],[data-age-gate],[data-consent],[data-login-required],[data-drm],'+
+    '.login-mask,.login-panel,.login-required,.age-gate,.captcha,.consent,.paywall,.trial,.trial-tip,'+
+    '.ad-countdown,.video-ad,.ad-playing,.is-ad,.vip-mask,.captcha-container,.pay-mask,.subscribe-overlay';
+  if(document.readyState==='loading'||[...document.querySelectorAll(gates)].some(visible))return -1;
+  const frames=document.querySelectorAll('iframe[data-lg-primary][allowfullscreen]');
+  if(frames.length!==1)return -1;
+  const frame=frames[0];
+  if(!visible(frame)||frame.clientWidth<Math.max(320,innerWidth*.65)||frame.clientHeight<Math.max(180,innerHeight*.55)||
+      frame.closest('nav,aside,form,a,[inert],[hidden],[aria-hidden=true],[data-ad],.ad,.ads,.promo,.preview,.recommend,.trailer,[data-sponsored]'))return -1;
+  const r=frame.getBoundingClientRect();
+  if(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)!==frame)return -1;
+  for(let i=0;i<window.frames.length;i++)if(window.frames[i]===frame.contentWindow)return i;
+  return -1;
+}
+async function startReturnedEmbed(wc,previous,active){
+  if(!active()||!previous||!previous.startsWith('https://'))return false;
+  const i=await wc.executeJavaScriptInIsolatedWorld(1006,[{code:'('+splashFrame.toString()+')()'}]);
+  if(!active()||!Number.isSafeInteger(i)||i<0)return false;
+  const child=wc.mainFrame.frames[i];
+  if(!child||child.detached||child.url!==previous)return false;
+  return await child.executeJavaScript('('+startSplash.toString()+')(true)')===true;
+}
+
+// Some public players show the selected route before creating their video.
+// Activate only that already-selected button. Let the page itself handle
+// loading and any native fallback. Never read URLs, choose a different
+// episode, dismiss a prompt or follow a link.
+function startSelectedLine(){
+  if(globalThis.__lgRevealed||document.readyState==='loading'||
+      document.querySelector('video,audio,[data-drm]'))return false;
+  const visible=el=>el.clientWidth>0&&el.clientHeight>0&&el.checkVisibility({opacityProperty:true,visibilityProperty:true});
+  const stop='dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],input[type=password],'+
+    '[data-sitekey],[data-paywall],[data-consent],[data-captcha],[data-age-gate],[data-login-required],'+
+    '.login-panel,.login-mask,.login-required,.age-gate,.age-verification,.consent,.captcha,.captcha-container,'+
+    '.paywall,.pay-mask,.vip-mask,.trial,.trial-tip,.ad-playing,.is-ad,.ad-countdown,.video-ad,.subscribe-overlay';
+  if([...document.querySelectorAll(stop)].some(visible)||
+     [...document.querySelectorAll('iframe')].some(f=>visible(f)&&f.clientWidth>80&&f.clientHeight>60))return false;
+  const unsafe='a,form,nav,aside,footer,[inert],[hidden],[aria-hidden=true],[disabled],[aria-disabled=true],'+
+    '[download],[target],[data-href],[data-url],[formaction],.ad,.ads,[data-ad],[data-sponsored],'+
+    '.related,.trailer,.preview,.recommend,.promo,.vip,.subscribe,.paywall';
+  const stages=[...document.querySelectorAll('.player-stage,.video-stage,[data-player-stage]')].filter(el=>
+    visible(el)&&el.clientWidth>=Math.max(innerWidth*.62,240)&&el.clientHeight>=Math.max(innerHeight*.45,130)&&
+    !el.closest(unsafe));
+  if(stages.length!==1)return false;
+  const stage=stages[0],scope=stage.parentElement;
+  if(!scope||scope===document.body||scope===document.documentElement||scope.clientHeight>innerHeight*1.6||
+      !stage.querySelector('.player-hero,.player-poster,.video-poster,[data-poster]')||
+      /付费|限免|会员|訂閱|订阅|权限|验证|请登录|扫码|解锁|试看|购买|地区限制|禁止访问|captcha|login|access denied|forbidden|subscribe|sign in/i.test(stage.innerText))return false;
+  const buttons=[...scope.querySelectorAll('button[type=button]')].filter(b=>visible(b)&&
+    /^(?:线路|線路|播放源|片源|server|source)\s*[a-z0-9一二三四五六七八九十甲乙丙]{1,5}(?:\s|$)/i.test(b.innerText.trim()));
+  if(buttons.length<2||buttons.length>12||buttons.some(b=>b.parentElement!==buttons[0].parentElement||
+    b.form||b.closest(unsafe)||b.innerText.length>40||b.querySelector('a,form,input,[role=button]')||
+    /[\u4e00-\u9fff]/.test(b.innerText.replace(/线路|線路|播放源|片源|毫秒|高清|超清|蓝光|流畅|標清|标清|自动|已选|当前|推荐|[一二三四五六七八九十甲乙丙]/g,''))||
+    /vip|payment|premium|download|sign in|login|subscribe|trial|episode|解锁|切换集|购买|付费|下载|验证|登录|会员/i.test([b.title,b.ariaLabel,b.innerText].join(' '))))return false;
+  const marked=buttons.filter(b=>b.matches('[aria-selected=true],[aria-pressed=true],.is-selected,.selected,.is-active'));
+  if(marked.length!==1)return false;
+  const button=marked[0],rect=button.getBoundingClientRect();
+  if(!button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)))return false;
+  globalThis.__lgRevealed=location.href;
+  button.click();
+  return true;
+}
+
+
+// A hidden player can already be mounted behind a "play video" poster.
+// Only the site's own, unobstructed same-document control can open it.
+// Remember the exact dialog and media in the isolated world so a different
+// prompt, media replacement or registration form always stops automation.
+function startPosterPlayer(){
+  if(globalThis.__lgRevealed||document.readyState==='loading')return false;
+  const videos=document.querySelectorAll('video');
+  if(videos.length!==1||document.querySelector('audio,[data-drm]'))return false;
+  const video=videos[0];
+  const visible=el=>el.getClientRects().length&&el.checkVisibility({opacityProperty:true,visibilityProperty:true});
+  const gates='[data-login-required],[data-paywall],[data-sitekey],[data-consent],[data-captcha],[data-trial],'+
+    '[data-age-gate],.login-mask,.login-panel,.login-required,.subscription,.subscribe-overlay,.verify-panel,'+
+    '.age-gate,.age-verification,.captcha,.consent,.paywall,.trial,.video-ad,.ad-playing,.vip-mask,.ad-countdown,input[type=password]';
+  const unsafe='nav,aside,footer,form,[data-ad],.ad,.ads,[data-sponsored],.trailer,.preview,.related,.promo,'+
+    '.recommend,[data-url],[data-href],[target],[download],[disabled],[aria-disabled=true]';
+  if(video.error||!video.paused||video.currentTime||video.ended||video.loop||video.mediaKeys||video.srcObject||
+     visible(video)||!video.closest('.video-js,.video-player,.player,[data-player]')||
+     !video.currentSrc&&!video.src&&!video.querySelector('source[src]')||
+     video.closest(unsafe)||[...document.querySelectorAll(gates+',dialog[open],[aria-modal=true],[role=dialog],[role=alertdialog]')].some(visible))return false;
+  const risky=/登录|付费|验证|会员|试看|解锁|订阅|注册|下载|广告|扫码|购买|subscribe|login|sign (in|up)|verify|buy|payment|trial|download|trailer|preview|access denied/i;
+  const buttons=[...document.querySelectorAll('a[href^="#"][aria-controls][data-open-modal],button[type=button][aria-controls][aria-haspopup=dialog]')].filter(b=>{
+    if(!visible(b)||b.closest(unsafe+',[hidden],[inert],[aria-hidden=true]')||b.form||b.hasAttribute('formaction')||
+        b.querySelector('a,input,iframe,[role=button]')||b.clientWidth<48||b.clientHeight<28)return false;
+    const r=b.getBoundingClientRect();
+    if(!b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))return false;
+    const labels=[b.innerText,b.ariaLabel,b.title].map(s=>s?.trim()).filter(Boolean);
+    return labels.length&&labels.every(s=>/^(?:open video player|play video|watch video|打开播放器|播放视频|播放影片|立即播放)$/i.test(s));
+  });
+  if(buttons.length!==1)return false;
+  const b=buttons[0],id=b.getAttribute('aria-controls');
+  if(!/^[\w-]{1,90}$/.test(id)||b.matches('a')&&(b.getAttribute('href')!=='#'+id||
+     b.href!==location.href.split('#')[0]+'#'+id))return false;
+  const panel=document.getElementById(id);
+  if(!panel||!panel.matches('dialog,[role=dialog]')||!panel.contains(video)||visible(panel))return false;
+  const valid=el=>el===panel&&panel.isConnected&&panel.contains(video)&&
+    !panel.matches(gates)&&!panel.querySelector(gates+',form,iframe,input:not([type=range]),[contenteditable=true],[data-drm]')&&
+    !risky.test([panel.ariaLabel,panel.title,panel.innerText?.slice(0,600)].join(' '));
+  if(!valid(panel))return false;
+  globalThis.__lgRevealed=location.href;
+  globalThis.__lgIsPlayerPanel=valid;
+  b.click();
+  return true;
+}
+
+// Do not abort an active first media request merely because a player hides
+// its video until metadata arrives. This is only a bounded wait, never a hit.
+function loadingFirstVideo(){
+  if(globalThis.__lgRevealed!==location.href||document.readyState==='loading')return false;
+  const videos=[...document.querySelectorAll('video')];
+  if(videos.length!==1)return false;
+  const v=videos[0],container=v.closest('.fp-player,.player-stage,.video-stage,[data-player-stage]');
+  if(!container||v.error||v.paused||v.ended||v.loop||v.readyState!==0||v.networkState!==2||
+    !/^https:\/\//i.test(v.currentSrc)||v.clientWidth<Math.max(320,innerWidth*.65)||
+    v.clientHeight<Math.max(180,innerHeight*.55)||!container.checkVisibility({opacityProperty:true,visibilityProperty:true})||
+    v.closest('a,nav,aside,footer,[hidden],[inert],[aria-hidden=true],[data-ad],.ad,.ads,.is-ad,.video-ad,.promo,.preview,.trailer,.trial'))return false;
+  return ![...document.querySelectorAll('dialog[open],[role=dialog],[aria-modal=true],[data-login-required],[data-drm],'+
+    '[data-captcha],[data-consent],[data-paywall],.age-gate,.trial-tip,.captcha,.vip-mask,.paywall,.ad-countdown')]
+    .some(el=>el.checkVisibility({visibilityProperty:true,opacityProperty:true})&&el.getClientRects().length);
+}
+
+function theaterSurface(strictGates=false,mirror=false){
   const visible=el=>el.clientWidth>0&&el.clientHeight>0&&
     el.checkVisibility({opacityProperty:true,visibilityProperty:true});
   const gates='dialog[open],[aria-modal=true],[role=dialog],[role=alertdialog],input[type=password],'+
     '[data-sitekey],[data-paywall],.login-mask,.login-panel,.login-required,.age-gate,.captcha,.consent';
-  if([...document.querySelectorAll(gates)].some(el=>strictGates?el.checkVisibility({opacityProperty:true,visibilityProperty:true}):visible(el)))return 'gate';
+  if([...document.querySelectorAll(gates)].some(el=>(strictGates?el.checkVisibility({opacityProperty:true,visibilityProperty:true}):visible(el))&&
+      (strictGates||!globalThis.__lgIsPlayerPanel?.(el))))return 'gate';
   const exclude='aside,nav,[hidden],[aria-hidden=true],.ad,.ads,[data-ad],[data-sponsored],'+
     '[data-ad-slot],.ad-player,iframe[title="advertisement" i],.recommend,.related-videos,.trailer,'+
     '.preview,.up-next,.thumbnails,.thumbnail,.video-card,.video-item,.video-preview,.thumb-preview,a[href]';
@@ -320,7 +513,10 @@ function theaterSurface(strictGates=false){
   const el=candidates[0];
   if(!el)return 'wait';
   if(el.tagName==='VIDEO'){
-    if(el.error)return 'error';
+    if(el.error){
+      if(mirror)el.setAttribute('data-lg-primary','');
+      return 'error';
+    }
     if(!el.readyState&&!el.currentSrc&&!el.src&&!el.srcObject&&!el.querySelector('source[src]'))return 'wait';
     if(el.parentElement===document.body&&document.body&&!el.closest(playerBox))el.controls=true;
   }
@@ -329,14 +525,32 @@ function theaterSurface(strictGates=false){
   // Only take over a single successor inside the same retained player shell.
   // Do not search the rest of the page, advance an episode or resume playback.
   globalThis.__lgRebindPrimary=null;
-  const shell=el.tagName==='VIDEO'&&el.closest(playerBox);
+  // Bound the window to the persistent player, not a temporary pre-roll
+  // layer. Keep the original controls in that box while the site swaps its
+  // video node. A selected line can likewise replace the entire inner wrap.
+  const inside=el.closest(playerBox);
+  const promo='[class*="creative-player" i],.preroll-player,.video-preroll';
+  let layer=el.tagName==='VIDEO'&&el.closest(promo);
+  // Creative players can nest their own wrappers. The first matching
+  // parent may still be removed together with the advertisement.
+  while(layer){
+    const outer=layer.parentElement?.closest(promo);
+    if(!outer||outer===layer)break;
+    layer=outer;
+  }
+  const retained=el.tagName==='VIDEO'&&(layer?.parentElement?.closest(playerBox)||
+    el.closest('.player-stage,.video-stage,[data-player-stage]'));
+  const box=retained&&retained!==document.body&&retained!==document.documentElement&&
+    visible(retained)&&!retained.closest(exclude)&&
+    retained.clientWidth<=el.clientWidth*1.15&&retained.clientHeight<=el.clientHeight*1.3?retained:inside;
+  const shell=el.tagName==='VIDEO'&&box;
   if(shell&&shell!==el&&shell!==document.body&&shell!==document.documentElement){
     let primary=el;
     globalThis.__lgRebindPrimary=()=>{
       if(!shell.isConnected||!visible(shell)||primary.isConnected&&visible(primary))return;
       if([...document.querySelectorAll(gates)].some(visible))return;
       const videos=[...shell.querySelectorAll('video')].filter(v=>visible(v)&&v.clientWidth>=240&&v.clientHeight>=130&&
-        !v.error&&!v.loop&&!v.closest(exclude+',.video-ad,.ad-playing,[data-trailer],.trial,.teaser,.promo')&&
+        !v.error&&!v.loop&&!v.closest(exclude+','+promo+',.video-ad,.ad-playing,[data-trailer],.trial,.teaser,.promo')&&
         (v.readyState||v.currentSrc||v.src||v.srcObject||v.querySelector('source[src]')));
       if(videos.length!==1)return;
       const successor=videos[0];
@@ -355,7 +569,6 @@ function theaterSurface(strictGates=false){
   const rect=el.getBoundingClientRect();
   if(rect.width>=innerWidth*.94&&rect.height>=innerHeight*.94&&
      Math.abs(rect.left)<12&&Math.abs(rect.top)<12)return 'player';
-  const box=el.closest(playerBox);
   const container=box&&box.clientWidth<=el.clientWidth*1.15&&box.clientHeight<=el.clientHeight*1.3?box:el;
   for(let parent=container.parentElement;parent;parent=parent.parentElement)parent.setAttribute('data-lg-frame','');
   container.setAttribute('data-lg-screen','');
@@ -589,30 +802,33 @@ function videoArea(ticket,cropOnly=false){
 }
 
 // The theater and the single-player shelf follow the same verified frame chain.
-async function frameControl(guest,cmd,value,theater,active){
+async function frameControl(guest,cmd,value,theater,active,playlistStatus){
   const picker=cmd==='theaterQuality'?','+chooseWebQuality.toString():
     cmd==='mixEnded'?','+roomEnded.toString():
     cmd==='theaterView'?','+preferPageView.toString():
     cmd==='theaterMusic'?','+musicSound.createMixer.toString():'';
-  const script=scope=>'('+mediaCommand.toString()+')('+JSON.stringify(cmd)+','+JSON.stringify(value)+','+JSON.stringify(scope)+picker+')';
+  const script=(scope,arg=value)=>'('+mediaCommand.toString()+')('+JSON.stringify(cmd)+','+JSON.stringify(arg)+','+JSON.stringify(scope)+picker+')';
   const code=cmd==='ended'?'('+roomEnded.toString()+')()':
     script(theater);
   let result=await guest.executeJavaScriptInIsolatedWorld(1006,[{code}]);
   let parent=guest.mainFrame;
   for(let depth=0;theater&&Number.isInteger(result?.frame)&&depth<3;depth++){
     if(!active())return false;
+    if(cmd==='theaterStall'&&depth>0)return false;
     const child=parent.frames[result.frame];
     if(!child||child.detached||!/^https?:/.test(child.url))return false;
     // WebFrameMain only provides the page world. Send fixed commands
     // and accept strictly bounded primitive fields back from the guest.
-    result=await child.executeJavaScript(script('nested'));
+    const status=cmd==='theaterStall'&&playlistStatus?.(child);
+    if(status==='denied')return false;
+    result=await child.executeJavaScript(script('nested',status==='failed'?{round:value,failed:true}:value));
     if(!active()||child.detached)return false;
     parent=child;
   }
   return {result,parent};
 }
 
-function createShowWeb({win,session,emit}){
+function createShowWeb({win,session,emit,playlistStatus}){
   const allowPlayerLinks=r=>!!(emit&&!r.local&&!r.onEnded&&(r.onSurface||r.onSiteControl));
   const host=win.webContents,slots=new Map(),grants=new Map(),pending=new Map();
   const alive=r=>slots.get(r.id)===r&&r.guest&&!r.guest.isDestroyed();
@@ -650,7 +866,7 @@ function createShowWeb({win,session,emit}){
     slots.delete(id);grants.delete(r.src);pending.delete(r.blank);
     stopWatching(r);
     clearTimeout(r.qualityTimer);
-    clearTimeout(r.focusTimer);clearTimeout(r.surfaceTimer);clearTimeout(r.expires);
+    clearTimeout(r.focusTimer);clearTimeout(r.surfaceTimer);clearTimeout(r.embedTimer);clearTimeout(r.expires);
     if(r.guest&&!r.guest.isDestroyed()){
       r.guest.setAudioMuted(true);
       r.guest.close({waitForBeforeUnload:false});
@@ -665,7 +881,7 @@ function createShowWeb({win,session,emit}){
   }
   // Only the main process calls open, after matching a stream to its job.
   // Even two slots with the same URL receive distinct one-use attachments.
-  function open({id,seq,uri,muted=true,stageMuted=false,paused=false,personal=false,local=false,original=false,hasMirror=false,focusQuality=0,onEnded,onSiteControl,onSurface}){
+  function open({id,seq,uri,muted=true,stageMuted=false,paused=false,personal=false,local=false,original=false,hasMirror=false,returnedPlayer=null,focusQuality=0,onEnded,onSiteControl,onSurface}){
     const page=typeof uri==='string'&&uri.length<=16384&&web(uri);
     if(!page||id==null||seq==null)throw Error('网页片源已失效');
     close(id);
@@ -677,6 +893,7 @@ function createShowWeb({win,session,emit}){
     const blank='data:text/html,%3Cbody%20bgcolor%3D%22080b10%22%3E#'+ticket;
     const r={id,seq,uri:page,url,src,blank,partition,personal,muted,stageMuted,paused,local,session,focusQuality,onEnded,onSiteControl};
     if(!onEnded&&typeof onSurface==='function'){r.onSurface=onSurface;r.hasMirror=hasMirror;}
+    if(r.onSurface&&!local&&!original&&!paused&&returnedPlayer)r.returnedPlayer=returnedPlayer;
     if(local){
       r.session=require('electron').session.fromPartition(partition,{cache:false});
       r.session.setPermissionRequestHandler((_wc,_permission,done)=>done(false));
@@ -812,16 +1029,51 @@ function createShowWeb({win,session,emit}){
     const wc=r.guest,token=r.surface=Symbol();
     clearTimeout(r.surfaceTimer);
     const valid=()=>alive(r)&&r.surface===token;
-    const result=(state,message)=>r.onSurface({state,message,src:r.src,original:r.url===r.uri});
-    const code='('+theaterSurface.toString()+')()';
-    const reveal='('+require('../search/crawler.cjs').revealPlayer.toString()+')()';
-    let left=12,passive=12,reported='';
+    const result=(state,message)=>r.onSurface({state,message,src:r.src,original:r.url===r.uri,
+      ...(state==='missing'&&r.interacted?{interacted:true}:{})});
+    const code='('+theaterSurface.toString()+')(false,'+!!r.hasMirror+')';
+    const reveal='('+require('../search/crawler.cjs').revealPlayer.toString()+')({playback:true})||('+startSplash.toString()+')()';
+    const selectedLine='('+startSelectedLine.toString()+')()||('+startPosterPlayer.toString()+')()';
+    let left=12,passive=12,extensions=0,reported='',revealed=false;
+    // A mounted video is not proof that the first frame arrived. Check only a
+    // verified multi-line slot and only after native <source> retries finish.
+    const canSwitch=()=>valid()&&r.hasMirror&&!reported&&!r.paused&&!r.gestureUntil&&
+      !r.local&&r.ready&&r.url===r.uri&&wc.getURL()===r.uri;
+    function watchMirror(){
+      if(!canSwitch())return;
+      let frame,late=false;
+      async function sample(n){
+        if(!canSwitch())return;
+        // Unrelated frames also fire media-started-playing. Only a primary
+        // iframe can qualify on its own playback evidence despite that event.
+        const out=await frameControl(wc,'theaterStall',n,true,canSwitch,playlistStatus).catch(()=>null);
+        if(!canSwitch()||!out||out.parent?.detached||n&&frame!==out.parent)return;
+        if(out.result!==true){
+          // The initial observation can see an intro. Recheck only if its
+          // exact frame subsequently reports a failed playlist, once.
+          const child=out.parent;
+          if(!n&&!late&&playlistStatus&&child&&child!==wc.mainFrame){
+            late=true;
+            r.surfaceTimer=setTimeout(()=>{
+              if(canSwitch()&&!child.detached&&playlistStatus(child)==='failed')void sample(0);
+            },8000);
+          }
+          return;
+        }
+        frame=out.parent;
+        const nested=frame!==wc.mainFrame;
+        if(!nested&&r.played)return;
+        if(n<2)r.surfaceTimer=setTimeout(()=>void sample(n+1),10000);
+        else r.onSurface({state:'startupFailed',nested,message:'当前集播放器长时间未收到视频'});
+      }
+      r.surfaceTimer=setTimeout(()=>void sample(0),6000);
+    }
     // Leave slow work pages and prompts interactive. Once visible, only
     // observe them. Never re-click a button, dismiss a gate, or reload a
     // failed embed on a loop. Media start can still wake a late mount.
     function standby(state,message){
       if(!valid())return;
-      if(state==='missing'&&r.url!==r.uri&&embedSource(r.uri)===r.url){
+      if(state==='missing'&&!r.interacted&&!r.paused&&r.url!==r.uri&&embedSource(r.uri)===r.url){
         r.url=r.uri;
         r.ready=false;
         wc.loadURL(r.uri).catch(()=>{}); // Only this slot's original work.
@@ -846,11 +1098,20 @@ function createShowWeb({win,session,emit}){
       if(state==='player'){
         requestPageView(r);
         if(!r.paused)void control(r,'focus',false);
+        if(r.returnedPlayer){
+          const previous=r.returnedPlayer;
+          r.returnedPlayer=null;
+          const active=()=>valid()&&r.ready&&!r.paused&&!r.gestureUntil&&!r.interacted&&!r.played&&
+            r.url===r.uri&&wc.getURL()===r.uri;
+          // Allow normal autoplay first. Only one check per fallback.
+          if(active())r.embedTimer=setTimeout(()=>void startReturnedEmbed(wc,previous,active).catch(()=>{}),1600);
+        }
         if(!r.paused&&!r.local){
           const check=async n=>{
             if(!valid()||r.paused||r.gestureUntil)return;
             if(await control(r,'theaterStartup',n)&&valid()&&n<2)
               r.surfaceTimer=setTimeout(()=>void check(n+1),12000);
+            else watchMirror();
           };
           void check(0);
         }
@@ -860,12 +1121,40 @@ function createShowWeb({win,session,emit}){
         return result('player','');
       }
       if(reported==='gate')return standby('gate');
-      if(state==='error')return standby('missing','播放器无法载入视频');
-      if(state==='wait'&&left===10&&!r.paused){
-        try{await wc.executeJavaScriptInIsolatedWorld(1006,[{code:reveal}]);}catch{}
-        if(!valid())return;
+      if(state==='error'&&r.hasMirror){
+        if(canSwitch()&&!r.played&&await control(r,'theaterStall',0)&&canSwitch()&&!r.played)
+          return result('startupFailed','当前集的播放器无法载入视频');
+        return standby('error','播放器无法载入视频');
       }
-      if(--left<=0)return standby('missing','未找到独立播放器');
+      if(state==='error')return standby('missing','播放器无法载入视频');
+      // A guest emits media-started-playing for sidebar frames too. Let the
+      // primary document check its own player and published start control.
+      if(state==='wait'&&left===10&&!revealed&&!r.paused&&!r.gestureUntil&&!r.interacted){
+        try{revealed=await wc.executeJavaScriptInIsolatedWorld(1006,[{code:reveal}])===true;}catch{}
+        if(!valid())return;
+        // Some splash screens keep their video invisible until the media
+        // request completes. Give that request time instead of reloading it.
+        if(revealed)left=58;
+      }
+      if(state==='wait'&&(left===7||left===3)&&!revealed&&!r.local&&!r.played&&
+          !r.paused&&!r.gestureUntil&&!r.interacted&&r.url===r.uri&&wc.getURL()===r.uri){
+        try{revealed=await wc.executeJavaScriptInIsolatedWorld(1006,[{code:selectedLine}])===true;}catch{}
+        if(!valid())return;
+        if(revealed)left=58;
+      }
+      if(--left<=0){
+        const waitingForMedia=()=>revealed&&extensions<4&&!r.hasMirror&&!r.local&&!r.paused&&!r.played&&
+          !r.interacted&&!r.gestureUntil&&r.url===r.uri&&wc.getURL()===r.uri;
+        if(waitingForMedia()){
+          const code='('+loadingFirstVideo.toString()+')()';
+          const pending=await wc.executeJavaScriptInIsolatedWorld(1006,[{code}]).catch(()=>false);
+          if(!valid())return;
+          // Four short extensions at most. Re-evaluate errors and user
+          // actions between them, without clicking or starting a new request.
+          if(pending===true&&waitingForMedia()){extensions++;left=12;}
+        }
+        if(left<=0)return standby('missing','未找到独立播放器');
+      }
       r.surfaceTimer=setTimeout(inspect,450);
     }
     // A stalled third-party frame can block Electron's first isolated-world
@@ -921,7 +1210,7 @@ function createShowWeb({win,session,emit}){
         stopPageView(r);r.music=r.musicTicket=null;
         if(!r.onSurface)return;
         r.surface=null;r.checkLate=null;r.ready=false;r.qualityTicket=null;clearTimeout(r.qualityTimer);
-        clearTimeout(r.surfaceTimer);clearTimeout(r.focusTimer);
+        clearTimeout(r.surfaceTimer);clearTimeout(r.focusTimer);clearTimeout(r.embedTimer);
       });
       if(r.onEnded){
         wc.on('media-paused',()=>watchEnd(r));
@@ -940,9 +1229,11 @@ function createShowWeb({win,session,emit}){
           if(r.muted&&!r.stageMuted)r.onSiteControl('activate');
         };
         wc.on('before-mouse-event',(_event,input)=>{
+          if(input.type==='mouseDown'){r.hasMirror=false;r.interacted=true;}
           if(input.type==='mouseDown'&&input.button==='left')interact();
         });
         wc.on('before-input-event',(_event,input)=>{
+          if(input.type==='keyDown'){r.hasMirror=false;r.interacted=true;}
           if(input.type==='keyDown'&&['Space','Enter','KeyK','KeyM','KeyF','ArrowUp','ArrowDown'].includes(input.code))interact();
         });
       }
@@ -989,7 +1280,7 @@ function createShowWeb({win,session,emit}){
   function action({id,seq,cmd,value,fromSite,canResume}){
     const r=slots.get(id);
     if(!r||r.seq!==seq)return;
-    if(cmd==='mode'||cmd==='retry')return open({...r,original:cmd==='mode'?value===true:r.url===r.uri});
+    if(cmd==='mode'||cmd==='retry')return open({...r,hasMirror:false,original:cmd==='mode'?value===true:r.url===r.uri});
     if(cmd==='close')return close(id);
     if(cmd==='stageMute'){r.stageMuted=value===true;sound(r);return;}
     if(!r.onEnded&&(r.onSurface||r.onSiteControl)){
@@ -1001,7 +1292,9 @@ function createShowWeb({win,session,emit}){
     if(r.onEnded&&cmd==='roomProgress')return control(r,cmd);
     if(r.onEnded&&cmd==='roomVolume'&&Number.isFinite(value)&&value>=0&&value<=1)return control(r,cmd,value);
     if(cmd==='cancelFrames')return r.capturing?.cancel();
-    if(cmd==='seek'||cmd==='pause'&&value)r.capturing?.cancel();
+    if(cmd==='seek'||cmd==='pause'&&value){
+      r.hasMirror=false;r.interacted=true;r.capturing?.cancel();
+    }
     if(cmd==='pause'){
       r.canResume=!!(value&&canResume&&r.onSiteControl&&!r.onEnded);r.resumeUntil=0;
       r.paused=!!value;sound(r);
@@ -1065,4 +1358,4 @@ function createShowWeb({win,session,emit}){
   host.on('destroyed',()=>closeAll());
   return {open,action,close,closeAll,closeSite,preview,canFullscreen,theater:true};
 }
-module.exports={createShowWeb,roomEnded,frameControl,theaterStyle,theaterSurface};
+module.exports={createShowWeb,startPosterPlayer,startSplash,loadingFirstVideo,startReturnedEmbed,startSelectedLine,roomEnded,frameControl,theaterStyle,theaterSurface};

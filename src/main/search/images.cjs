@@ -216,7 +216,10 @@ function createImages({load,posters,concurrency=5,cacheBytes=48*MiB}){
     const small=web(item.thumbnails?.[raw]);
     const alternate=raw===item.cover&&Array.isArray(item.alternateCovers)
       ? item.alternateCovers.slice(0,4).map(u=>web(u)).filter(Boolean) : [];
-    return {url:item.url,cover:raw===item.cover?web(raw):'',small:small!==raw?small:'',alternate};
+    // The detail page can replace a list poster, but the list thumbnail
+    // still belongs to that original asset. Keep it as a last resort only.
+    const alternateSmall=alternate.map(u=>web(item.thumbnails?.[u])).filter(Boolean);
+    return {url:item.url,cover:raw===item.cover?web(raw):'',small:small!==raw?small:'',alternate,alternateSmall};
   }
   function register(items){
     for(const item of items){
@@ -231,6 +234,7 @@ function createImages({load,posters,concurrency=5,cacheBytes=48*MiB}){
   async function run(job){
     const {controller:{signal},url,item,key}=job;
     try{
+      for(const done of job.waiters)done.start();
       const data=await load(url,item,signal);
       signal.throwIfAborted();
       const type=imageType(data);
@@ -257,7 +261,7 @@ function createImages({load,posters,concurrency=5,cacheBytes=48*MiB}){
   }
   // An export, a thumbnail and a lightbox may all be waiting on the same bytes.
   // Cancel the download only when the last consumer has gone away.
-  async function source(url,item,signal,urgent=false){
+  async function source(url,item,signal,urgent=false,budget=0){
     signal?.throwIfAborted();
     const key=keyFor(url,item),cached=sources.get(key);
     if(cached)return cached;
@@ -269,19 +273,25 @@ function createImages({load,posters,concurrency=5,cacheBytes=48*MiB}){
     }
     if(urgent&&!job.running)queue.unshift(...queue.splice(queue.indexOf(job),1));
     return new Promise((resolve,reject)=>{
+      let timer;
       function done(error,value){
+        clearTimeout(timer);
         signal?.removeEventListener('abort',cancel);
         if(error)reject(error);else resolve(value);
       }
+      // Start the timeout only when the transfer has a slot. A slow
+      // preview must not cancel another consumer's original or export.
+      done.start=()=>{if(budget)timer=setTimeout(cancel,budget);};
       function cancel(){
         job.waiters.delete(done);
-        reject(signal.reason);
+        done(signal?.reason || Error('封面候选超时'));
         if(job.waiters.size)return;
         pending.delete(key);
         if(job.running)job.controller.abort();
         else queue.splice(queue.indexOf(job),1);
       }
       job.waiters.add(done);
+      if(job.running)done.start();
       signal?.addEventListener('abort',cancel,{once:true});
       pump();
     });
@@ -306,12 +316,13 @@ function createImages({load,posters,concurrency=5,cacheBytes=48*MiB}){
     // Do not share a thumbnail as the original. Lightbox and export may use
     // it only after every known full-size poster failed.
     const first=preview&&item.small&&!sources.get(key)&&!pending.has(key);
-    const candidates=new Set([first&&item.small,url,...item.alternate,item.small]);
+    const candidates=[...new Set([first&&item.small,url,...item.alternate,item.small,...item.alternateSmall])]
+      .filter(address=>address&&!placeholderURL(address));
+    const budget=preview&&item.cover&&candidates.length>1?Math.min(5000,Math.floor(9000/(candidates.length-1))):0;
     let failure,restricted=false;
     for(const address of candidates){
-      if(!address||placeholderURL(address))continue;
       try{
-        const image=await source(address,item,signal,size==='full');
+        const image=await source(address,item,signal,size==='full',address===candidates.at(-1)?0:budget);
         if(!preview)return image;
         await yieldTurn();
         signal?.throwIfAborted();

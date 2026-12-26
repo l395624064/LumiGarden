@@ -20,7 +20,7 @@ function samePartMirror(a,b){
   const left=new URL(a.uri),right=new URL(b.uri);
   if(left.origin!==right.origin)return false;
   const x=parts(left),y=parts(right);
-  return !!(x&&y&&x[1]===y[1]&&x[2]===y[2]&&x[3]!==y[3]&&x[4]===y[4]&&x[5]===y[5]&&
+  return !!(x&&y&&x[1]===y[1]&&x[2]===y[2]&&+x[3]!==+y[3]&&x[4]===y[4]&&+x[4]>0&&x[5]===y[5]&&
     (a.episode==null||a.episode===Number(x[4]))&&(b.episode==null||b.episode===Number(y[4])));
 }
 function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=Math.random,makePlayer=createPlayer}){
@@ -170,7 +170,7 @@ function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=M
   function recovery(f){
     const current=f.sources[f.index],next=f.sources[f.index+1];
     if(!theater(f))return next&&current.episode===next.episode?{index:f.index+1}:null;
-    if(f.original||f.inspect)return null;
+    if(f.original||f.inspect||f.mirrored)return null;
     const limit=sourceAttempts(prefs.get());
     // If a direct transport cannot serve this media, first isolate the
     // site's own player in the same window. Keep explicit original-page
@@ -181,7 +181,12 @@ function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=M
       if(index===f.index||f.sources[index].episode!==current.episode)return null;
       // Even a final fallback can have an official embed or a late player.
       // Reserve raw page mode for the explicit original-page command.
-      return {index,inspect:true,attempt:f.attempt};
+      // A fallback can re-embed the very player just tried standalone.
+      // Keep that exact job-owned page private to the theater. No manual
+      // selection, alternate episode, or untried address is eligible.
+      const returnedPlayer=current.page&&!current.originalPage&&!f.manualPage&&!f.item.accessNote&&
+        !f.item.episodeSelected&&f.job!=='local-file'?current.uri:null;
+      return {index,inspect:true,attempt:f.attempt,returnedPlayer};
     };
     if(f.attempt>=limit)return lastPage();
     const count=regularCount(f);
@@ -190,6 +195,7 @@ function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=M
     const choices=[];
     for(let offset=1;offset<=count;offset++){
       const i=(f.index+offset)%count;
+      if(current.page&&f.sources[i].uri===current.uri)continue;
       if(f.sources[i].episode===current.episode&&!f.rejected.has(f.sources[i].uri))choices.push(i);
     }
     if(!choices.length)return lastPage();
@@ -268,7 +274,10 @@ function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=M
     clear(f);
     ++f.seq;
     f.idle=false;f.ready=false;f.result=null;f.waiting=false;f.paused=false;
-    if(!plan||plan.original)f.rejected.clear();
+    if(!plan||plan.original||plan.manualPage)f.rejected.clear();
+    f.mirrored=!!plan?.mirror;
+    f.returnedPlayer=plan?.inspect?plan.returnedPlayer:null;
+    f.manualPage=!!plan?.manualPage;
     f.original=!!plan?.original;f.inspect=!!plan?.inspect;f.attempt=plan?.attempt||1;
     f.originalMagnet=(f.original||f.inspect)&&f.sources[f.index].magnetDetail
       ? f.sources.find(s=>!s.page&&!s.online):null;
@@ -286,16 +295,28 @@ function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=M
     const source=f.sources[f.index];
     if(source.page){
       f.web=true;f.guestSound=false;f.webHeight=webTarget(f);f.nextHeight=null;
+      // Route only to a listed page for this very work and part. A play shortcut
+      // can omit the episode label, so compare the published route as well.
+      const mirror=theater(f)&&!f.original&&!f.inspect&&!f.manualPage&&!f.mirrored&&
+        !f.item.accessNote&&!f.item.episodeSelected&&f.job!=='local-file'&&
+        f.attempt<sourceAttempts(prefs.get())?
+        f.sources.findIndex(s=>samePartMirror(source,s)&&!f.rejected.has(s.uri)):-1;
       // Autoplay can precede the original player being mounted. Wait for
       // both signals before lifting its initial media-element mute.
       f.audioReady=f.original||!webScreens.theater;
       try{
         const data=webScreens.open({id:f.id,seq,uri:source.uri,muted:f.muted||!!f.wallMuted,stageMuted,paused:f.paused,
           personal:f.personal,local:f.job==='local-file',focusQuality:f.webHeight,
-          hasMirror:!f.original&&!f.inspect&&f.sources.some(s=>samePartMirror(source,s)),
+          hasMirror:mirror>=0,returnedPlayer:f.returnedPlayer,
           original:f.original,onSurface:f.original?undefined:status=>{
             if(f.closed||f.seq!==seq||!f.web)return;
-            if(status.state==='missing'&&!source.originalPage&&recovery(f)){
+            if(status.state==='startupFailed'){
+              if(mirror<0||f.paused||f.ready&&!status.nested||f.position>0||f.attempt>=sourceAttempts(prefs.get()))return;
+              f.index=mirror;
+              play(f,undefined,status.message,{attempt:f.attempt+1,mirror:true});
+              return;
+            }
+            if(status.state==='missing'&&!status.interacted&&!f.paused&&!source.originalPage&&recovery(f)){
               failed(f,seq,status.message);
               return;
             }
@@ -488,7 +509,7 @@ function createFloats({emit,prefs,playerOptions,webScreens,hidden=false,random=M
           play(f,f.position,undefined,{original:true});
         }
         break;
-      case 'source':f.index=f.original||f.inspect?0:(f.index+1)%regularCount(f);play(f,f.position);break;
+      case 'source':f.index=f.original||f.inspect?0:(f.index+1)%regularCount(f);play(f,f.position,undefined,{manualPage:true});break;
       case 'next':next(f);break;
       case 'quality':
         if(!qualities.includes(value)||f.sources[f.index]?.page)break;

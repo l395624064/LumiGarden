@@ -10,7 +10,7 @@ const {desktopData}=require('../library/local-playlist.cjs');
 const {web,magnetId}=require('../library/library.cjs');
 const {makePageFactory}=require('../search/search.cjs');
 const {withinSite}=require('../search/platforms.cjs');
-const {protectView,popupRequest}=require('./popup-guard.cjs');
+const {protectView,popupRequest,frameBudget}=require('./popup-guard.cjs');
 
 function localPath(file){
   return typeof file==='string'&&path.isAbsolute(file)&&!/^[/\\]{2}/.test(file)&&
@@ -113,12 +113,18 @@ function librarySession(page){
   return local;
 }
 
+// A shared browser session can outlive many windows and search batches.
+// One permanent guard suffices even while an older host is winding down.
+const guardedSessions=new WeakSet();
 function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
   const ses=session.fromPartition('persist:sites');
   const permission=(wc,kind)=>kind==='fullscreen'&&allowPlayerFullscreen(wc)===true;
   ses.setPermissionRequestHandler((wc,kind,cb)=>cb(permission(wc,kind)));
   ses.setPermissionCheckHandler(permission);
-  ses.on('will-download',e=>e.preventDefault());
+  if(!guardedSessions.has(ses)){
+    ses.on('will-download',e=>e.preventDefault());
+    guardedSessions.add(ses);
+  }
   const loaded=new Set();
   const crawlers=new Map();
   const detailOrigins=new Map();
@@ -190,7 +196,31 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
   const posters=renderedCovers(renderList);
   // Keep only the current document URL, status and retry guidance. Never store
   // response bodies, cookies or the headers of the interactive site browser.
+  // Only a nested video frame's own failed public manifest can explain
+  // an empty MSE slot. Store a short-lived signal, never its address, headers
+  // or content. A successful retry clears it, an access error vetoes it.
+  const playlists=new WeakMap();
+  function playlistStatus(frame){
+    const entry=playlists.get(frame);
+    return entry==='denied'?'denied':entry>Date.now()?'failed':'';
+  }
+  function notePlaylist(req){
+    if(req.resourceType!=='xhr'&&req.resourceType!=='media'||req.method!=='GET'||
+      !/^https:\/\/[^?#]+\.m3u8(?:[?#]|$)/i.test(req.url))return;
+    try{
+      const f=req.frame;
+      if(!f||f.detached||!f.parent||req.webContents?.getType()!=='webview')return;
+      if([401,402,403,407,429,451].includes(req.statusCode))playlists.set(f,'denied');
+      else if(playlistStatus(f)!=='denied'){
+        if(/^net::ERR_(?:HTTP2_PROTOCOL_ERROR|CONNECTION_(?:CLOSED|RESET|TIMED_OUT)|NAME_NOT_RESOLVED|TIMED_OUT)$/.test(req.error))
+          playlists.set(f,Date.now()+60000);
+        else if(req.statusCode>=200&&req.statusCode<300)playlists.delete(f);
+      }
+    }catch{} // The frame may be detached during an event.
+  }
+  ses.webRequest.onErrorOccurred?.(notePlaylist);
   ses.webRequest.onResponseStarted(req=>{
+    notePlaylist(req);
     if(req.resourceType!=='mainFrame'||!crawlers.has(req.webContentsId))return;
     let response=req.method==='GET'&&req.statusCode===200?{url:req.url,status:200}:null;
     if(req.method==='GET'&&[502,503,504].includes(req.statusCode)){
@@ -202,6 +232,7 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
     crawlers.set(req.webContentsId,response);
   });
   // Share session cookies, but defer image downloads to the visible cards.
+  const overBudget=frameBudget();
   ses.webRequest.onBeforeRequest((req,done)=>{
     const background=crawlers.has(req.webContentsId);
     // Hidden detail pages can trigger cascades of third-party script loaders.
@@ -211,7 +242,7 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
     const foreignLoader=!!origin&&req.resourceType==='script'&&!withinSite(origin,req.url)&&
       !/^https?:\/\/[^?#]+\.m?js(?:[?#]|$)/i.test(req.url)&&
       !/^https:\/\/[^#]*[?&](?:cb|callback|jsonp)=[\w$.]+(?:[&#]|$)/i.test(req.url);
-    done({cancel:foreignLoader||popupRequest(req)||background&&['image','media','font'].includes(req.resourceType)||
+    done({cancel:foreignLoader||popupRequest(req)||overBudget(req,background)||background&&['image','media','font'].includes(req.resourceType)||
       previewIds.has(req.webContentsId)&&['media','font','subFrame'].includes(req.resourceType)});
   });
   let current=null, bounds=null, closed=false, localPage=null;
@@ -388,7 +419,7 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
       catch{throw Error('接口未返回 JSON，请检查站点或采集方案');}
     }};
   }
-  return {action,makePage,image,posters,siteSession:ses,
+  return {action,makePage,image,posters,playlistStatus,siteSession:ses,
     closeSite(site){
       const wc=current?.webContents;
       if(!wc||wc.isDestroyed())return;

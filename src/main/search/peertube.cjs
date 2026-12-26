@@ -51,7 +51,17 @@ function record(video,origin,profile,detail){
   const author=text(video.channel?.displayName)||text(video.account?.displayName)||text(video.channel?.name)||text(video.account?.name);
   const tags=[video.category?.label,...list(video.tags)].map(text).filter(Boolean);
   const date=text(video.originallyPublishedAt||video.publishedAt).match(/^\d{4}-\d{2}-\d{2}/)?.[0]||'';
-  return {title:text(video.name),author,code:'',cover,thumbnails,url:origin+'/videos/watch/'+video.uuid,
+  const url=origin+'/videos/watch/'+video.uuid;
+  // A public watch page can work even when the operator disables torrents.
+  // Require the verified detail and a video track. Never persist temporary
+  // media links or infer playback from a listing, poster or audio-only file.
+  const playable=detail && list(profile.templates).includes('online') &&
+    video.isLocal===true && video.state?.id===1 && video.privacy?.id===1 &&
+    !video.blacklisted && !video.requiresPassword && !video.passwordProtected &&
+    video.duration>0 && [...list(video.files),...list(video.streamingPlaylists).flatMap(p=>list(p?.files))]
+      .some(file=>file?.hasVideo!==false && Number.isSafeInteger(file?.resolution?.id) && file.resolution.id>0);
+  return {title:text(video.name),author,code:'',cover,thumbnails,url,
+    ...(playable&&{streams:[{url,type:'page',name:'播放页'}]}),
     images:[],actors:[],tags:[...new Set(tags)].slice(0,80),region:'',series:'',date,
     duration:duration(video.duration),magnets:detail?magnets(video,profile):[]};
 }
