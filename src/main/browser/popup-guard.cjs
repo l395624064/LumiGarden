@@ -7,7 +7,7 @@ const {officialSite,platformConfig,withinSite,searchPage}=require('../search/pla
 // Weak keys avoid retaining a player or a closed search view.
 function frameBudget(now=Date.now){
   const slots=new WeakMap();
-  return function overBudget(req,crawler){
+  return function overBudget(req,crawler,crowdedList=false){
     if(req.resourceType!=='subFrame'&&req.resourceType!=='mainFrame')return false;
     const wc=req.webContents;
     if(!wc)return false;
@@ -20,7 +20,9 @@ function frameBudget(now=Date.now){
       if(new URL(wc.getURL()).origin===origin)return false;
       let state=slots.get(wc);
       if(!state){state={hosts:new Map(),nextCheck:0};slots.set(wc,state);}
-      const {hosts}=state,t=now(),limit=crawler?4:6;
+      // Limit unrelated origins in parallel background lists. Detail reads,
+      // player windows, and the visible browser keep their own allowances.
+      const {hosts}=state,t=now(),limit=crawler?(crowdedList?2:4):6;
       if(!hosts.has(origin)&&hosts.size>=limit){
         // Allow a player to switch providers in place after the previous
         // frame leaves. Throttle tree reads even on pages with retry loops.

@@ -188,3 +188,147 @@ test('each site begins its first detail before the remaining cards, including co
     assert.equal(f.tracker.live,0);
   }
 });
+
+test('slow mass searches stream first details while the tail keeps its list slots',async t=>{
+  const f=scenario(36,3);
+  let tick=Date.now();
+  t.mock.method(Date,'now',()=>tick);
+  t.mock.method(require('node:os'),'freemem',()=>8*1024**3);
+  const make=f.args.makePage;
+  f.args.makePage=(origin)=>{
+    const p=make(origin),read=p.call;
+    p.call=async(fn,opt)=>{
+      if(opt.mode==='list')tick+=1500;
+      return read(fn,opt);
+    };
+    return p;
+  };
+  const result=await runSearch(f.args);
+  const order=f.log.map(x=>x[0]).join('');
+  assert(order.indexOf('D')>=1&&order.indexOf('D')<order.lastIndexOf('L'));
+  assert.equal(f.log.filter(x=>x[0]==='L').length,36);
+  assert.equal(new Set(f.log.filter(x=>x[0]==='D').slice(0,36)).size,36);
+  assert(result.statuses.every(x=>x.read>=1));
+  assert.equal(f.tracker.live,0);assert(f.tracker.peak<=2);
+});
+
+test('auto catalogues re-read a late mount, hydrate only matches and avoid replaying settled empty lists',async()=>{
+  const f=scenario(12,1);
+  for(const s of f.sites.slice(0,2))Object.assign(s.profiles[0],{
+    search:'',autoRules:true,templates:'cards rows catalog online links hidden lazy clean'.split(' ')
+  });
+  const make=f.args.makePage,reads=[0,0],hydrated=[];
+  f.args.attempts=3;
+  f.args.makePage=origin=>{
+    const p=make(origin),read=p.call,id=+new URL(origin).hostname.split('.')[0].slice(1);
+    if(id>1)return p;
+    p.call=async(fn,opt,extra)=>{
+      if(fn.name!=='inspectPage')return false;
+      if(opt.mode!=='list')return read(fn,opt);
+      assert.equal(extra?.deferCovers,true);
+      reads[id]++;
+      const list=await read(fn,opt);
+      for(const [i,item]of list.items.entries())if(id===0||reads[id]<2||i)item.title='其他';
+      return {...list,completeCovers:async wanted=>hydrated.push(wanted.length)};
+    };
+    p.readySoon=async kind=>kind==='settled';
+    p.waitForMount=async()=>id===1;
+    return p;
+  };
+  const out=await runSearch(f.args);
+  assert.equal(out.statuses[0].settledEmpty,true);assert.equal(out.statuses[0].read,0);
+  assert.equal(out.statuses[1].online,1);assert(out.statuses[1].catalogUsed);
+  assert.deepEqual(reads,[1,2]);assert.deepEqual(hydrated,[1]);
+  assert.equal(f.tracker.live,0);
+});
+
+test('two hydrated misses cool down only auto lists; empty shells still get their last retry',async()=>{
+  const f=scenario(12,1),make=f.args.makePage,reads=[0,0,0,0];
+  f.args.attempts=3;
+  for(const s of f.sites.slice(0,4))Object.assign(s.profiles[0],{
+    search:'',autoRules:true,templates:'cards rows catalog online links hidden lazy clean'.split(' ')
+  });
+  f.args.makePage=origin=>{
+    const p=make(origin),call=p.call,id=+new URL(origin).hostname.split('.')[0].slice(1);
+    if(id>3)return p;
+    p.call=async(fn,opt)=>{
+      if(fn.name!=='inspectPage')return false;
+      if(opt.mode!=='list')return call(fn,opt);
+      reads[id]++;
+      if(id===1&&reads[id]<=2)return {items:[],next:''};
+      if(id===3&&reads[id]===1)throw Error('network');
+      const list=await call(fn,opt);
+      if(id===0||id===2&&reads[id]<2||id===3&&reads[id]===2)for(const i of list.items)i.title='其他';
+      return list;
+    };
+    p.readySoon=async()=>false;
+    return p;
+  };
+  const result=await runSearch(f.args);
+  assert.deepEqual(reads,[2,3,2,3]);
+  assert.equal(result.statuses[0].settledEmpty,true);
+  for(const index of [1,2,3])assert.equal(result.statuses[index].online,1);
+  assert.equal(f.tracker.live,0);
+});
+
+test('a text-only index must never expose a non-video row during or after probing',async()=>{
+  const f=scenario(1,3),make=f.args.makePage;
+  f.args.makePage=origin=>{
+    const p=make(origin),read=p.call;
+    p.call=async(fn,opt)=>{
+      if(opt.mode==='list'){
+        const list=await read(fn,opt);
+        list.items.forEach(x=>x.videoProbe=true);
+        return list;
+      }
+      if(p.url().endsWith('/0'))return {items:[{title:'普通文章',images:['/still.jpg']}]};
+      if(p.url().endsWith('/1'))return {items:[{accessNote:'需登录',stream:[]}]};
+      return read(fn,opt);
+    };
+    return p;
+  };
+  f.args.update=r=>assert(r.items.every(x=>x.streams.length));
+  const out=await runSearch(f.args);
+  assert.equal(out.items.length,1);assert(out.items[0].url.endsWith('/2'));
+  assert(!out.items[0].videoProbe);
+});
+
+test('two unchanged submissions to the same auto form retire only a redundant third try in large batches',async()=>{
+  const f=scenario(12,1),make=f.args.makePage,tries=Array(6).fill(0);
+  f.args.attempts=3;
+  for(const s of f.sites.slice(0,tries.length))Object.assign(s.profiles[0],{
+    search:'',autoRules:true,templates:'cards rows catalog online links hidden lazy clean'.split(' ')
+  });
+  f.sites[3].profiles[0].selectors={title:'h2'};
+  f.sites[4].profiles[0].autoRules=false;
+  f.args.makePage=origin=>{
+    const p=make(origin),call=p.call,id=+new URL(origin).hostname.split('.')[0].slice(1);
+    if(id>=tries.length)return p;
+    let sent=false;
+    p.settled=async()=>{};
+    p.call=async(fn,opt)=>{
+      if(fn.name==='submitSearch'){
+        sent=true;tries[id]++;
+        if(id===2&&tries[id]===1)throw Error('network');
+        if(id===5)await p.load(origin+'/form/'+tries[id]);
+        return true;
+      }
+      if(fn.name!=='inspectPage')return false;
+      if(opt.mode!=='list')return call(fn,opt);
+      const list=await call(fn,opt);
+      if(!sent){
+        for(const i of list.items)i.title='其他';
+        return list;
+      }
+      if(id===1&&tries[id]===2||id===2&&tries[id]===3)return list;
+      return {items:[],next:'',unchanged:true};
+    };
+    return p;
+  };
+  const result=await runSearch(f.args);
+  assert.deepEqual(tries,[2,2,3,3,3,3]);
+  assert.equal(result.statuses[0].settledEmpty,true);
+  assert.match(result.statuses[0].lastError,/提交后搜索结果未更新/);
+  for(const i of [1,2])assert.equal(result.statuses[i].online,1);
+  assert.equal(f.tracker.live,0);
+});

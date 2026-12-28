@@ -242,7 +242,7 @@ function browserHost(win,emit,allowPlayerFullscreen=()=>false) {
     const foreignLoader=!!origin&&req.resourceType==='script'&&!withinSite(origin,req.url)&&
       !/^https?:\/\/[^?#]+\.m?js(?:[?#]|$)/i.test(req.url)&&
       !/^https:\/\/[^#]*[?&](?:cb|callback|jsonp)=[\w$.]+(?:[&#]|$)/i.test(req.url);
-    done({cancel:foreignLoader||popupRequest(req)||overBudget(req,background)||background&&['image','media','font'].includes(req.resourceType)||
+    done({cancel:foreignLoader||popupRequest(req)||overBudget(req,background,!origin&&crawlers.size>1)||background&&['image','media','font'].includes(req.resourceType)||
       previewIds.has(req.webContentsId)&&['media','font','subFrame'].includes(req.resourceType)});
   });
   let current=null, bounds=null, closed=false, localPage=null;

@@ -1,24 +1,23 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.006",
+    "version": "2.0.0-beta.64.007",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "多站搜索优先让各站完成首轮检索，限制高负载页面的并发与资源占用，减少个别站点拖慢整批搜索的情况。",
-      "改进动态列表、站内搜索、分页和封面识别。首张海报没有返回有效作品时，重新检索可继续检查后面的海报。",
-      "改进分集、播放器切换和播放状态判断，减少单站可播但多站检索后打不开的问题。",
-      "关闭主窗口默认最小化到托盘，可在设置中关闭。双击托盘图标恢复，右键菜单可退出。",
-      "本次仅更新程序，沿用当前网站库、已安装扩展与个人设置。"
+      "改进动态搜索结果、纯文字标题和图文混排的识别，优先核对带视频标记的作品。",
+      "修复详情页混入推荐海报时可能选错作品或合并不同影片的问题。按作品标题、地址和分集信息核对播放入口。",
+      "改进嵌入播放器和延迟加载时的起播。只有确认对应当前作品时才保留原页播放环境。",
+      "同时搜索多个站点时，减少对未变化表单的重复提交。保留已有网站配置、影片库和扩展。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 6,
-    "display": "beta.64.006",
+    "patch": 7,
+    "display": "beta.64.007",
     "core": {
-      "size": 1206981,
-      "sha256": "a0b13554f54ccb6d9e2a09a26fa32b9e13b22f208f2371565d4bec4ab2d1d19a",
-      "tree": "b1ef980e4949b26ecd12b443420cff9f4d582282eb580b9071e762d0f2f2b576"
+      "size": 1232337,
+      "sha256": "8a92e0016e249506bb690ea80096a0b0a2340091b192ea1587bd4dcf7ed03204",
+      "tree": "c098dfc4c8e1c38fa8c2cba01e18277efe7fda7e007233d3791c275bc957d5d8"
     },
     "art": {
       "size": 1959056,
@@ -26,5 +25,5 @@
       "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
     }
   },
-  "signature": "VVS9v19QK3XIhb3rDNl5Kx0pG8JmB0Zo+kQsj921CG26zRvsC7fOWLsty+uqObYLdbuqZxY0kfmDVBehcyKSAQ=="
+  "signature": "nGHQq5/jW+ZmUcdgv32LPhnxOVWtIFv9m0aWqwom8RVtpLTL+NgQdq+D9GfqjoIVRYP3d5vctNFfDGQTcYAHBA=="
 }

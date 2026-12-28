@@ -237,7 +237,7 @@ function pageKey(url) {
   u.searchParams.sort();
   return u.href;
 }
-function grouped(items) {
+function grouped(items,identities) {
   // A late result can join two existing groups through its code and BTIH.
   // Resolve the connected components before merging, retaining first-seen order.
   const owner=new Map(), parent=items.map((_,i)=>i);
@@ -246,14 +246,22 @@ function grouped(items) {
     return i;
   }
   items.forEach((item,index)=>{
-    const keys=item.magnets.map(m=>magnetId(m.uri)).filter(Boolean);
-    for(const stream of streamList(item.streams))keys.push('stream:'+pageKey(stream.url));
-    const code=normalize(item.code);
-    // A restriction belongs to its own source. Matching a catalogue code
-    // alone must not lock an independent player returned by another site.
-    // Exact page, stream and magnet identities still preserve restrictions.
-    if(code && code!=='未知番号')keys.push((item.accessNote?'restricted-code:':'code:')+code);
-    if(!item.directRow&&web(item.url))keys.push('page:'+pageKey(item.url));
+    let keys=identities?.get(item);
+    if(!keys){
+      keys=item.magnets.map(m=>magnetId(m.uri)).filter(Boolean);
+      for(const stream of streamList(item.streams))keys.push('stream:'+pageKey(stream.url));
+      const code=normalize(item.code);
+      // A restriction belongs to its own source. Matching a catalogue code
+      // alone must not lock an independent player returned by another site.
+      // Exact page, stream and magnet identities still preserve restrictions.
+      if(code && code!=='未知番号')keys.push((item.accessNote?'restricted-code:':'code:')+code);
+      if(!item.directRow&&web(item.url))keys.push('page:'+pageKey(item.url));
+      // Completed rows from the search cursor keep their page, streams and
+      // restrictions. Index small identities only; groups themselves must be
+      // rebuilt so that a late source can still join two existing results.
+      if(identities&&item.done&&keys.length<=6&&keys.every(k=>k.length<=512))
+        identities.set(item,keys);
+    }
     for(const key of keys) {
       if(!owner.has(key))owner.set(key,index);
       else {
@@ -291,10 +299,10 @@ function prioritize(items,opts={},scores) {
     });
   }
 }
-function collect(items,opts,partial=false) {
+function collect(items,opts,partial=false,identities) {
   const filtered=[],rank=relevance(opts),scores=new Map();
   const candidates=partial?items:items.filter(i=>i.done);
-  for(const group of opts.dedupe?grouped(candidates):candidates.map(i=>[i])) {
+  for(const group of opts.dedupe?grouped(candidates,identities):candidates.map(i=>[i])) {
     const out={...group[0],tags:[],actors:[],images:[],magnets:[],shares:[],streams:[],sources:[],done:group.every(i=>i.done)};
     for(const item of group)merge(out,item);
     if(group.length>1){
