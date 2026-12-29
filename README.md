@@ -73,6 +73,15 @@
 
 <p align="center"><strong>一起看见，一起成长。</strong><br><em>Watch Together. Grow Together.</em></p>
 
+## 鸣谢
+
+<table>
+<tr>
+<td align="center" width="440"><a href="https://chatgpt.com/"><img src="docs/images/chatgpt.png" width="64" height="64" alt="OpenAI 的 ChatGPT 图标"><br><strong>GPT</strong></a><br><sub>OpenAI</sub></td>
+<td align="center" width="440"><a href="https://github.com/thsottiaux"><img src="docs/images/tibo.jpg" width="64" height="64" alt="Thibault Sottiaux 的 GitHub 头像"><br><strong>Tibo</strong></a><br><sub>Thibault Sottiaux</sub></td>
+</tr>
+</table>
+
 <a name="friends"></a>
 ## 交流与支持
 
