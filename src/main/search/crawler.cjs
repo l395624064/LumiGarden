@@ -467,6 +467,7 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
   const imagePath = /\.(?:jpe?g|png|gif|webp|avif|bmp)(?:$|[?#])/i
   const mediaPath = /\.(?:mp4|m4v|mkv|webm|m3u8)$/i
   const datedStory = /\/(20\d{2}(?:0[1-9]|1[0-2]))\/[a-z]\1(?:0[1-9]|[12]\d|3[01])_\d{4,15}\.s?html?$/i
+  const datedPost = /\/content\/post[-_]\d{4,16}\.s?html?$/i
   function url(value, site = false) {
     if (!value || /^(?:#(?![!/])|javascript:|data:)/i.test(value.trim())) return ''
     try {
@@ -479,7 +480,7 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
           location.hostname===u.hostname && !u.search && !u.hash && !Object.values(custom).some(Boolean) &&
           (/\/(?:video|watch|movie|film|voddetail|play)s?\/[\w/-]+(?:\.s?html?)?$/i.test(u.pathname) ||
            /\/\d{4,18}\.s?html?$/i.test(u.pathname) ||
-           datedStory.test(u.pathname))) u.protocol='https:'
+           datedStory.test(u.pathname) || datedPost.test(u.pathname))) u.protocol='https:'
       if (site && (u.origin !== location.origin || imagePath.test(u.pathname) ||
           /\.(?:torrent|exe|zip|rar|7z|pdf|mp4|m4v|mkv|webm|m3u8|ts|mpd|m4s)$/i.test(u.pathname))) return ''
       if (!/^#[!/]/.test(u.hash)) u.hash = ''
@@ -496,6 +497,11 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
   const identifier = u => [...u.searchParams].find(([name,value]) =>
     /^(?:v|(?:(?:a|h|p|v|media|movie|film|video|work|view|content|item|book|post|chapter)[_-]?)?(?:id|key))$/i.test(name) && /^[\w-]{1,128}$/.test(value))?.[1]
   function browseRoute(u) {
+    // "page" can be a route prefix. A nested, explicitly numbered video
+    // record has a stable work id; a list or a page number still does not.
+    if (!u.search && !u.hash &&
+        /^\/page\/(?:[a-z][\w-]{0,48}\/){0,2}(?:info|detail|item)[-_]?\d{2,15}[_-](?:video|movie|film)s?(?:\.s?html?)?$/i.test(u.pathname) &&
+        !/\/(?:redirect|login|search|page|list|catalog|category|user|tags?)\//i.test(u.pathname.slice(5))) return false
     if (searchRoute.test(u.pathname) || /\/(?:categories|category|channels?|tags?|genres?|vodtype|arttype|catalog|browse|page|list)(?:[./_-]|$)/i.test(u.pathname) ||
         /[?&](?:search|keyword|query|category|tag|genre|page)=/i.test(u.search)) return true
     if (identifier(u)) return false
@@ -1906,6 +1912,13 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
     if (gate) return { items: [gate], next: '' }
   }
   const entries = structuredData()
+  // Some catalogues present the accessible label instead of a caption.
+  // Preserve the exact name (including episode numbers) for comparison.
+  const nameKey=s=>clean(s).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+  function spokenCaption(title){
+    if(!/^go\s+to\b.+\bduration\b/i.test(title))return ''
+    return nameKey(title).match(/^goto(.{4,164})duration(?:of)?\d{1,3}(?:hours?|minutes?|seconds?)(?:(?:and)?\d{1,2}(?:minutes?|seconds?)){0,2}$/)?.[1] || ''
+  }
   // A full-size player can arrive after the recommendations. Only prefer
   // its own detail page when the work identity and the player agree. No
   // URL is derived from a dataset, a thumbnail, or another work.
@@ -1915,7 +1928,21 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
       !document.querySelector('audio,video,dialog[open],.age-gate,[data-age-gate],.captcha-container,'+protectedMedia) &&
       !all(document,'[aria-modal=true],[role=dialog],[role=alertdialog],input[type=password],[data-consent]')
         .some(el=>el.getClientRects().length && el.checkVisibility({opacityProperty:true,visibilityProperty:true}))) {
-    const exact = filmName(options.parent.title)
+    let exact = filmName(options.parent.title)
+    // A truncated listing can omit the full visible caption. Only the
+    // canonical work itself can supply it, with a visible matching heading.
+    const spoken=spokenCaption(options.parent.title)
+    if(spoken && location.protocol==='https:' && /^\/media\/[^/]+\/[\w-]{6,50}\/?$/i.test(location.pathname) &&
+      !location.search&&!location.hash && document.querySelector('meta[property="og:type"][content^="video"]')){
+      const metaTitle=document.querySelector('meta[property="og:title"]')?.content
+      const key=nameKey(metaTitle)
+      const heads=all(document,'h1').filter(h=>h.getClientRects().length&&
+        h.checkVisibility({opacityProperty:true,visibilityProperty:true})&&!h.closest(hiddenMedia+','+unrelated+',a,form,'+tiles))
+      if(key.length>=6 && (spoken===key||spoken===key+'with') &&
+        heads.length===1 && nameKey(heads[0].innerText)===key && nameKey(document.title).startsWith(key) &&
+        ['og:url','og:video:secure_url'].every(prop=>url(document.querySelector('meta[property="'+prop+'"]')?.content,true)===current))
+        exact=filmName(metaTitle)
+    }
     const heading = exact && all(document, 'h1').some(el=>el.getClientRects().length && filmName(text(el))===exact)
     const shells = all(document,'#video-holder,[data-video-holder],.player-controls-hover,[data-video-service][data-video-id],'+
       'main [data-role][class*="video" i][class*="cover" i]:has(button[data-video-function][data-id])')
@@ -1965,6 +1992,34 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
       // before hydration. Require the same secure address, a matching
       // media ID and title. Open the original work URL only.
       const id=location.pathname.match(/^\/media\/[^/]+\/([\w-]{6,50})\/?$/i)?.[1]
+      // Some public catalogues leave the native player container empty
+      // until opened in a foreground view. Without sharing metadata, the
+      // visible heading, title, URL label and single stage must all agree.
+      // Only retry the current page. Never construct an embed URL from an ID.
+      if(!delayedPlayer&&id&&location.protocol==='https:'&&!location.search&&!location.hash&&
+         exact.length>=6&&pageTitle.startsWith(exact)&&(heading||!document.querySelector('h1'))&&
+         !document.querySelector('meta[property^="og:"],iframe,form[action*="login" i],[data-login-required],'+
+           '[data-consent],[data-captcha],[data-trial],.login-mask,.trial-tip,.restricted,.teaser,.subscribe-overlay')){
+        const titleKey=s=>clean(s).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+        let slug=''
+        try{slug=titleKey(decodeURIComponent(location.pathname.split('/')[2]))}catch{}
+        // Accept a secondary heading only if the page has no primary title.
+        // It must share the player's landmark and identify this exact work.
+        const primaryTitle=!!document.querySelector('h1')
+        const headlines=all(document,primaryTitle?'h1':'h2').filter(h=>h.getClientRects().length&&
+          h.checkVisibility({opacityProperty:true,visibilityProperty:true})&&!h.closest(hiddenMedia+','+unrelated+',a,nav'))
+        const stages=all(document,'main [id*="player" i][class*="player" i],article [id*="player" i][class*="player" i],'+
+          '[role=main] [id*="player" i][class*="player" i]').filter(el=>inFrame(el)&&
+          !el.closest(unrelated+',a,nav,button,[data-ad],[data-sponsored],.recommend,.related,.preview'))
+        const title=titleKey(options.parent.title)
+        const landmark='main,article,[role=main]'
+        const matches=headlines.filter(h=>titleKey(h.innerText)===title &&
+          (primaryTitle || h.closest(landmark) && h.closest(landmark)===stages[0]?.closest(landmark) &&
+            !h.closest('button,form,.preview,.card,'+tiles)))
+        if(slug===title&&matches.length===1&&(!primaryTitle||headlines.length===1)&&
+           stages.length===1&&!stages[0].childElementCount&&!text(stages[0])&&
+           stages[0].clientWidth>=innerWidth*.5&&stages[0].clientHeight>=innerHeight*.35)delayedPlayer=true
+      }
       if(!delayedPlayer&&id&&location.protocol==='https:'&&!location.search&&!location.hash&&
           exact.length>=4&&pageTitle.includes(exact)&&!document.querySelector('form[action*="login"],iframe[src]')&&
           (!document.querySelector('h1')||heading)&&
@@ -2755,6 +2810,221 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
   // for the echoed keyword. A result still needs a player on its own page.
   const postedIndex = !detail && !options.recent && !options.search && !pageUrl.search && !pageUrl.hash &&
     searchRoute.test(pageUrl.pathname) && /搜索|搜尋|检索|検索|검색|search|results/i.test(document.title)
+  const eventLabel=/发布会|会议录像|公开讲座|press conference|webinar|keynote/i
+  const eventPage=auto && online && !detail && !pageUrl.search && !pageUrl.hash && !options.search &&
+    !options.mixShelf && enabled.has('catalog') && !Object.values(custom).some(Boolean) && term.length>=2
+  const strongEvent=eventPage && eventLabel.test(document.title) &&
+    /视频直播|视频回放|直播回看|webcast|video replay/i.test(document.body?.innerText||'')
+  // Some yearly archives have a generic title. Without a webcast heading
+  // require three dated sibling events before queuing any details.
+  const eventIndex=strongEvent || eventPage && eventLabel.test(term) && /\/index\.s?html?$/i.test(pageUrl.pathname)
+  // Broadcast indexes sometimes identify videos with a play badge, or
+  // provide a poster, play overlay and caption for one dated episode.
+  const broadcastIndex=eventPage && clean(document.title).toLowerCase().includes(term.toLowerCase()) &&
+    /电视|卫视|广电|节目|栏目|broadcast|channel|\btv\b/i.test(document.title)
+  // A video channel may publish only dated links, or mix them with a
+  // navigation grid. Require a repeated group of matching works. These
+  // remain invisible until the same detail page has a playable source.
+  if (auto && online && enabled.has('catalog') && !options.mixShelf && !options.search &&
+      !pageUrl.hash && !searchRoute.test(pageUrl.pathname) &&
+      term.length>=2 && !Object.values(custom).some(Boolean) &&
+      (broadcastIndex || eventIndex || /视频|点播|影像|视听|視聽|vid[eé]os?/i.test(clean(document.title)) || mediaRoute.test(pageUrl.pathname)) &&
+      !items.some(row=>row.streams?.length)) {
+    const groups=new Map(), ignore=unrelated+','+pager+','+protectedMedia+
+      ',header,form,button,dialog,[download],[hidden],[inert],[aria-hidden=true],[role=navigation],.menu,.nav,.ranking,.hot-list,.trending'
+    const channel=/^(?:短?视频(?:中心|频道|专区)?|点播|影像|微视频|vid[eé]os?(?: gallery)?)(?:[\s|·_:：—-]|$)/i.test(clean(document.title))
+    const visible=el=>!el.closest(ignore) && el.getClientRects().length &&
+      el.checkVisibility({opacityProperty:true,visibilityProperty:true})
+    const mediaBox='[class*="video" i],[id*="video" i]'
+    const selector=channel?'div > span > a[href],li > a[href],a[href][title]:has(img[alt])':'a[href][title]:has(img[alt])'
+    // Dated course indexes sometimes place the date, title and "view"
+    // action in a single poster, or pair a channel backlink with the title.
+    // Keep only visible, repeated same-origin works, never the channel link.
+    const videoIndex=mediaRoute.test(pageUrl.pathname)
+    const videoHeading=/视频|点播|影像|視聽|视听|vid[eé]os?/i.test(clean(document.title))
+    const isoDay=/\b20\d\d[-./](?:0?[1-9]|1[0-2])[-./](?:0?[1-9]|[12]\d|3[01])\b/
+    for(const cell of all(document,'ul > li,ol > li').slice(0,400)){
+      const links=all(cell,'a[href]')
+      if(!links.length||links.length>(broadcastIndex?3:2)||cell.parentElement.childElementCount<2||
+         cell.closest(ignore)||cell.querySelector('iframe,video,form,button,[download]'))continue
+      const a=links.at(-1)
+      if(a.closest(ignore)||!visible(a)||!clean(a.innerText).toLowerCase().includes(term.toLowerCase()))continue
+      const address=url(a.getAttribute('href'),true)
+      if(!address||address===current||address===next)continue
+      const u=new URL(address)
+      if(u.origin!==location.origin||u.hash||redirect(u))continue
+      let label=clean(a.innerText)
+      // The image and caption can share a publication URL instead of a
+      // section backlink. Only accept a matching dated path or a numbered
+      // content route. Do not treat a standalone page parameter as a work.
+      const pair=videoHeading&&links.length===2&&u.protocol==='https:'&&
+        !links.some(l=>l.hash||l.hasAttribute('onclick'))&&links[0].href===a.href
+      const params=pair&&u.search?[...u.searchParams]:[]
+      const numbered=!!params.length && /content[\w-]{0,18}(?:\.\w{1,8})?$/i.test(u.pathname) &&
+        !searchRoute.test(u.pathname) && !/\/(?:page|catalog|list|tags?|category)\//i.test(u.pathname) && u.pathname!==pageUrl.pathname &&
+        params.length<=3 && new Set(params.map(([k])=>k.toLowerCase())).size===params.length &&
+        /^\d{4,16}$/.test(u.searchParams.get('id')||'') && params.every(([k,v])=>
+          k==='id'||(k==='page'&&v==='1')||
+          /^(?:category|channel|class|column|menu|board|type|group|section|node|index|topic|sort|video|parent|site|model)_?id$/i.test(k)&&/^\d{1,12}$/.test(v))
+      if(!numbered&&(u.search||browseRoute(u)))continue
+      const datedPair=pair&&!u.search&&/\/(20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))\/[a-z]\1_\d{3,18}\.s?html?$/i.test(u.pathname)
+      if(numbered||datedPair){
+        const poster=links[0],pic=poster.querySelector('img[src]')
+        if(!pic||!visible(poster)||!visible(pic)||clean(poster.innerText)||a.querySelector('img')||
+           cell.querySelector('li')||all(cell,'img').length!==1||clean(cell.innerText)!==label||
+           cell.parentElement.childElementCount<3||numbered&&clean(pic.alt)!==label||
+           datedPair&&(pic.clientWidth<80||pic.clientHeight<40||pic.alt&&clean(pic.alt)!==label))continue
+      }else if(links.length===3){
+        // Only the last anchor may carry text. The dated poster and all
+        // three visible links must identify the same secure work page.
+        const date=u.pathname.match(/\/(20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))\/\d{4,15}\.s?html?$/i)?.[1]
+        const pics=all(cell,'img'),pic=pics[0]
+        if(!date||u.protocol!=='https:'||pics.length!==1||!visible(pic)||!links[0].contains(pic)||
+           !clean(pic.alt).includes(date)||!clean(pic.alt).toLowerCase().includes(term.toLowerCase())||
+           clean(cell.innerText)!==label||links.slice(0,2).some(link=>!visible(link)||clean(link.innerText)||
+             url(link.getAttribute('href'),true)!==address))continue
+      }else if(eventIndex && links.length===1){
+        // Yearly video event calendars can use a dated directory with an
+        // index file. A dated transcript alone isn't a playback result.
+        const date=isoDay.exec(cell.innerText)?.[0].replace(/\D/g,'')
+        const base=pageUrl.pathname.replace(/[^/]+$/,'')
+        if(!date||date.length!==8||!u.pathname.startsWith(base+date)||
+           !/^\d{8,22}\/index\.s?html?$/i.test(u.pathname.slice(base.length))||
+           clean(a.title)!==label||!eventLabel.test(label))continue
+      }else if(!isoDay.test(cell.innerText)){
+        // Poster grids may have neither a date nor an alt label. Only queue
+        // repeated, numbered detail pages in an explicit video channel.
+        const pics=all(a,'img')
+        const broadcastPoster=broadcastIndex && !!a.querySelector('[class*="video" i],[class*="play" i]')
+        if((!videoHeading&&!broadcastPoster)||links.length!==1||cell.parentElement.childElementCount<3||
+           pics.length!==1||!visible(pics[0])||pics[0].clientWidth<80||pics[0].clientHeight<45||
+           !/\/\d{4,16}\.[sj]?html?$/i.test(u.pathname)||clean(cell.innerText)!==label||
+           a.title&&clean(a.title)!==label||pics[0].alt&&clean(pics[0].alt)!==label)continue
+        label=clean(label.replace(/(?:\.{3}|…+)$/,''))
+      }else if(links.length===1){
+        if(!videoIndex||!mediaRoute.test(u.pathname)||!/\d{2,}/.test(u.pathname.split('/').pop())||
+           !a.querySelector('img')||!visible(a.querySelector('img'))||!isoDay.test(label)||
+           !/(?:点击)?查看详情$/.test(label))continue
+        label=clean(label.replace(isoDay,'').replace(/(?:点击)?查看详情$/,''))
+      }else{
+        const badge=links[0]
+        if(!videoHeading||!visible(badge)||badge.closest(ignore)||!/(?:视频|点播|录像|videos?)/i.test(text(badge))||
+           badge.href!==location.href||!/\/\d{3,}\.s?html?$/i.test(u.pathname)||a.querySelector('img'))continue
+      }
+      if(label.length<6||label.length>160||!label.toLowerCase().includes(term.toLowerCase()))continue
+      const group=cell.parentElement
+      if(!groups.has(group))groups.set(group,new Map())
+      groups.get(group).set(address,{a:datedPair||numbered?links[0]:a,label})
+    }
+    const verifiedRows=new Map()
+    // A video index may mix a single matching episode with unrelated works.
+    // Validate the repeated layout first and filter by the query afterwards.
+    // A paired, dated work page must match the visible publication day, not
+    // a generic "page" navigation link. Ignore share links around the pair.
+    if (videoHeading && eventPage && location.protocol==='https:') {
+      const layouts=new Map()
+      for(const link of all(document,'li a[title][href],div > a[href]:has([class*="date" i],[class*="time" i],time)').slice(0,400)){
+        const href=url(link.getAttribute('href'),true)
+        if(!href||href===current||href===next||link.hash||link.search||link.hasAttribute('onclick')||!visible(link))continue
+        const u=new URL(href)
+        if(redirect(u))continue
+        const cell=link.closest('li')
+        const box=cell || link
+        const group=box.parentElement
+        if(!group||group.childElementCount<3||cell&&!group.matches('ul,ol')||
+          box.querySelector('iframe,form,button,video,[download]')||box.closest(ignore))continue
+        let label=clean(link.innerText),a=link,kind
+        const day=u.pathname.match(/^\/(20\d\d)\/((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))\/[\w-]{0,36}\d{3,12}\/page\.s?html?$/i)
+        if(day){
+          // An icon-only share list may be nested inside the outer row.
+          // Keep both work links on the outer row. Never use a share target.
+          if(!cell||!label||clean(link.title)!==label||link.querySelector('img')||
+             !all(cell,'time,.date,[class*="time" i],[class*="date" i],span').some(node=>
+               node.closest('li')===cell && visible(node) && clean(node.innerText).length<=24 &&
+               /(?:^|\D)(20\d\d[-./]\d\d[-./]\d\d)(?!\d)/.exec(node.innerText)?.[1].replace(/\D/g,'')===day[1]+day[2]))continue
+          const peers=all(cell,'a[href]')
+          const pair=peers.filter(z=>z.href===href)
+          if(peers.length>8||pair.length!==2||peers.some(z=>z!==link&&clean(z.innerText)))continue
+          a=pair.find(z=>z!==link)
+          const pic=a?.querySelector('img[src]')
+          if(!pic||a.closest('li')!==cell||!visible(a)||!visible(pic)||a.hasAttribute('onclick')||clean(a.title)!==label||
+             pic.alt&&clean(pic.alt)!==label||all(a,'img').length!==1)continue
+          kind='paired'
+        }else{
+          if(box.querySelector('li')||(!datedPost.test(u.pathname)&&!/\/\d{3,12}\/\d{4,16}\.s?html?$/i.test(u.pathname))||browseRoute(u)||
+            cell&&all(cell,'a[href]').length!==1)continue
+          const pic=link.querySelector('img[src]')
+          if(pic){
+            if(!cell||link.parentElement!==cell||!visible(pic)||all(link,'img').length!==1||
+              clean(link.title)!==label||clean(cell.innerText)!==label||pic.alt&&clean(pic.alt)!==label)continue
+            kind='titled'
+          }else{
+            const dates=all(box,'time,.date,[class*="date" i],[class*="time" i],span')
+              .filter(el=>visible(el)&&/^[\s[(【]*20\d\d[./-]\d{1,2}[./-]\d{1,2}[\s\])】]*$/.test(el.innerText))
+            if(dates.length!==1||!isoDay.test(dates[0].innerText))continue
+            if(link.contains(dates[0]))label=clean(label.replace(clean(dates[0].innerText),''))
+            if(clean(link.title)&&clean(link.title)!==label||cell&&!clean(link.title))continue
+            kind=cell?'dated':'flat'
+          }
+        }
+        if(label.length<6||label.length>160)continue
+        if(!layouts.has(group))layouts.set(group,new Map())
+        const kinds=layouts.get(group)
+        if(!kinds.has(kind))kinds.set(kind,new Map())
+        kinds.get(kind).set(href,{a,label})
+      }
+      for(const kinds of layouts.values())for(const rows of kinds.values()){
+        if(rows.size<3)continue
+        for(const [href,row] of rows)if(row.label.toLowerCase().includes(term.toLowerCase()))verifiedRows.set(href,row)
+      }
+    }
+    if(videoHeading&&!pageUrl.search) for (const a of all(document,selector).slice(0,400)) {
+      const poster=a.querySelector('img[alt]')
+      const label=poster ? clean(poster.alt) : text(a)
+      if (label.length<6 || label.length>160 || !label.toLowerCase().includes(term.toLowerCase()) ||
+          a.querySelector('form,button,video,iframe') || !visible(a)) continue
+      const address=url(a.getAttribute('href'),true)
+      if (!address || address===current || address===next) continue
+      const u=new URL(address)
+      if (u.origin!==location.origin || u.search || u.hash || redirect(u) || browseRoute(u) ||
+          !/20\d{2}[-/]?(?:0[1-9]|1[0-2])[-/]?(?:0[1-9]|[12]\d|3[01])/.test(u.pathname) ||
+          !/\/[\w-]*\d{4,}[\w-]*\.s?html?$/i.test(u.pathname)) continue
+      let group
+      if (poster) {
+        // Some channels split the poster and title into sibling links.
+        // Require the same visible work name, address and repeated layout.
+        const box=a.parentElement.parentElement
+        if (!box || !a.closest(mediaBox) || clean(a.title)!==label || !visible(poster)) continue
+        const peers=all(box,'a[href]')
+        if (peers.length!==2) continue
+        const caption=peers.find(el=>el!==a)
+        if (!caption || !caption.closest(mediaBox) || !visible(caption) || clean(caption.innerText)!==label ||
+            url(caption.getAttribute('href'),true)!==address) continue
+        group=box.parentElement
+      } else {
+        if (!channel || clean(a.innerText)!==label) continue
+        const row=a.parentElement.matches('li') ? a.parentElement : a.parentElement.parentElement
+        if (!row?.parentElement || row.parentElement.childElementCount<2 || row.querySelectorAll('a[href]').length!==1) continue
+        group=row.parentElement
+      }
+      if (!group) continue
+      if (!groups.has(group)) groups.set(group,new Map())
+      groups.get(group).set(address,{a,label})
+    }
+    const found=new Map(items.map(row=>[row.url,row]))
+    const minimum=eventIndex&&!strongEvent?3:2
+    for (const group of groups.values()) if (group.size>=minimum) {
+      for(const [address,row] of group)verifiedRows.set(address,row)
+    }
+    for(const [address,{a,label}] of verifiedRows) {
+      if (items.length>=500) break
+      const row=found.get(address)||record(a,a,address,false)
+      if (row.accessNote || row.needsLogin || row.streams.length || row.magnets.length || row.shares.length || row.torrents?.length) continue
+      row.title=label
+      row.videoProbe=true
+      if (!found.has(address)) {items.push(row);seen.add(address);found.set(address,row)}
+    }
+  }
   // Text-only channel indexes are hints, not finished results. Only a
   // matching work with a verified player in its detail may reach the feed.
   if (auto && online && enabled.has('catalog') && term.length>=2 &&
@@ -2875,6 +3145,33 @@ function inspectPage(options = {}, {platform, shares: shareRules = []} = {}) {
         row.duration=text(poster)
         if(!row.streams.length)row.videoProbe=true
         if(!existing.has(href)&&items.length<500){existing.set(href,row);items.push(row)}
+      }
+    }
+  }
+  // Accessible thumbnail names sometimes include a navigation instruction
+  // and a spoken duration. Recover only the exact caption already displayed
+  // for the same URL. Preserve episode numbers, manual rules and gate labels.
+  if (auto && online && !detail && !Object.values(custom).some(Boolean)) {
+    const labels=new Map()
+    for (const item of items) {
+      if (item.accessNote || item.needsLogin) continue
+      const expected=spokenCaption(item.title)
+      const address=expected&&url(item.url,true)
+      if (address && new URL(address).origin===location.origin)
+        labels.set(address,{item,expected})
+    }
+    if (labels.size) for (const link of all(document,'a[href]').slice(0,1500)) {
+      const address=url(link.getAttribute('href'),true)
+      const entry=labels.get(address)
+      if (!entry || link.closest(unrelated+','+protectedMedia+',nav,form,header,[inert],[hidden],[aria-hidden=true]') ||
+          !link.getClientRects().length || !link.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue
+      const caption=clean(link.innerText)
+      const key=nameKey(caption)
+      if (key.length>=4 && caption.length<=180 && caption===text(link) &&
+          (entry.expected===key || entry.expected===key+'with')) {
+        entry.item.title=caption
+        labels.delete(address)
+        if (!labels.size) break
       }
     }
   }

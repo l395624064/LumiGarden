@@ -190,6 +190,51 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
     const origin=new URL(site.url).origin;
     const platform=officialSite(origin);
     const check=url=>withinSite(origin,url);
+    // A channel index can carry a dated TV series while the site's
+    // general search returns only articles. Use one existing detail slot
+    // for a matching episode, provided two distinct issues agree on both
+    // the programme name and the dates printed in their own work URLs.
+    const bulletinProbes=new WeakSet();
+    function bulletin(rows,ids){
+      if(opts.similar||!opts.keyword?.trim()||opts.field&&!['all','title'].includes(opts.field))return;
+      const series=new Map();
+      for(const row of rows){
+        if(row.accessNote||row.needsLogin||row.streams?.length||row.shares?.length||
+           row.magnets?.length||row.torrents?.length||!check(row.url)||ids.has(pageKey(row.url))||
+           !matches(row,{keyword:opts.keyword,field:'title'}))continue;
+        const name=String(row.title||'').trim().normalize('NFKC')
+          .match(/^(.{0,50}(?:电视新闻|電視新聞|视频新闻|視頻新聞|新闻联播|新聞聯播|电视周刊|TV News))\s*[（(·|:-]?\s*(20\d\d)年(\d\d?)月(\d\d?)日[）)]?$/i);
+        const u=new URL(row.url);
+        if(u.origin!==origin||u.search||u.hash||u.username||u.password)continue;
+        // A dated video column can coexist with article-only site search.
+        // Two separate, explicitly marked clips must belong to one column.
+        // Only one detail can occupy the existing verification budget.
+        if(!name){
+          if(!row.videoProbe||!headlineVideo(row))continue;
+          const stamp=u.pathname.match(/^(.*\/)(20\d{2}(?:0[1-9]|1[0-2]))\/[a-z]\2(0[1-9]|[12]\d|3[01])_\d{4,15}\.s?html?$/i);
+          if(!stamp)continue;
+          const key='column\n'+stamp[1],date=stamp[2]+stamp[3];
+          if(!series.has(key))series.set(key,{date,row});
+          const first=series.get(key);
+          if(first.date!==date&&first.row.title!==row.title){
+            const probe={...first.row,videoProbe:true};
+            bulletinProbes.add(probe);
+            return probe;
+          }
+          continue;
+        }
+        const path=u.pathname.match(/^(.*\/)(20\d\d)[/-](0[1-9]|1[0-2])[/-](0[1-9]|[12]\d|3[01])\/[\w-]*\d{4,}[\w-]*\.s?html?$/i);
+        if(!path||path[2]!==name[2]||+path[3]!==+name[3]||+path[4]!==+name[4])continue;
+        const group=name[1]+'\n'+path[1],date=path.slice(2).join('');
+        if(!series.has(group))series.set(group,{date,row});
+        const first=series.get(group);
+        if(first.date!==date){
+          const probe={...first.row,videoProbe:true};
+          bulletinProbes.add(probe);
+          return probe;
+        }
+      }
+    }
     const looksLikeWork=row=>{
       if(!row.cover||row.needsLogin||row.accessNote||!check(row.url))return false;
       const u=new URL(row.url);
@@ -687,8 +732,14 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
               (!opts.priority||opts.priority==='auto')&&!data.items.some(looksLikeWork);
             const clips=catalog.filter(row=>matches(row,{keyword:opts.keyword,field:'title'})&&!ids.has(pageKey(row.url))&&
               (row.streams?.some(s=>s.type==='page'&&s.url===row.url)||supplement&&looksLikeWork(row)));
+            if(supplement&&!clips.length&&p.templates.includes('online')){
+              const fallback=bulletin(catalog,ids);
+              if(fallback)clips.push(fallback);
+            }
             if(clips.length){
-              data.items.push(...clips);
+              // The page reader can reuse its list across a retry. Keep the
+              // temporary verification candidates local to this pass.
+              data={...data,items:data.items.concat(clips)};
               task.fallback=true;
               task.supplement=true;
             }
@@ -752,6 +803,7 @@ async function runSearch({sites,opts,signal,makePage,update,acceptCandidate,curs
             for(const row of task.pending){
               if(row.streams?.length&&matches(row,opts))priority.set(row,3);
               else if((row.videoProbe&&row.duration||task.supplement&&looksLikeWork(row))&&matches(row,opts))priority.set(row,2);
+              else if(bulletinProbes.has(row)||markedFeed&&row.videoProbe&&matches(row,opts))priority.set(row,2);
               else if(markedFeed&&headlineVideo(row))priority.set(row,1);
             }
             if(priority.size)task.pending.sort((a,b)=>(priority.get(b)||0)-(priority.get(a)||0));

@@ -507,9 +507,51 @@ function startCuedVideo(workPage=false){
     }
   }
   if(audio.length&&(videos.length!==2||audio.length>2||audio.some(a=>visible(a)||a.controls||a.autoplay)))return false;
+  // A public media catalogue can omit all sharing metadata. In that case
+  // use the exact URL label, visible heading and document title together.
+  // Require the same named control in this player's own main region.
+  const normalizeWork=s=>(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const stageTitle=workPage&&videos.length===1&&!audio.length&&(()=>{
+    const v=videos[0];
+    if(window!==window.top||location.protocol!=='https:'||location.search||location.hash||
+       !/^\/media\/[^/]+\/[\w-]{6,50}\/?$/i.test(location.pathname)||!v.matches('[aria-hidden=true]')||
+       !v.closest('main,article,[role=main]')||!v.closest('[class*="player" i],[id*="player" i]')||
+       v.parentElement.closest('[aria-hidden=true],header,.teaser,.trial,.preroll-player,[data-preview]')||
+       document.querySelector('meta[property^="og:"],iframe,form[action*="login" i],.restricted,[data-advertisement]'))return '';
+    let slug='';
+    try{slug=normalizeWork(decodeURIComponent(location.pathname.split('/')[2]));}catch{return '';}
+    const landmark='main,article,[role=main]';
+    const primary=!!document.querySelector('h1');
+    const h=[...document.querySelectorAll(primary?'h1':'h2')].filter(h=>visible(h)&&!h.closest(excluded)&&
+      (primary||h.closest(landmark)&&h.closest(landmark)===v.closest(landmark)&&
+        !h.closest('a,button,form,header,.related,.recommend,.card,.video-card,.preview')&&normalizeWork(h.innerText)===slug));
+    if(h.length!==1)return '';
+    const label=normalizeWork(h[0].innerText);
+    return label.length>=6&&label===slug&&normalizeWork(document.title).startsWith(label)?label:'';
+  })();
+  // A public work can preload a first frame while waiting for the exact
+  // named start control below. This exception is for one silent, untouched
+  // MediaSource on the published work page, never for arbitrary media.
+  const prepared=workPage && videos.length===1 && !audio.length && (()=>{
+    const v=videos[0],rect=v.getBoundingClientRect();
+    if(location.protocol!=='https:'||!v.matches('[aria-hidden=true]')||!visible(v)||
+       !v.currentSrc.startsWith('blob:'+location.origin+'/')||v.readyState<2||v.videoWidth<1||v.videoHeight<1||
+       !Number.isFinite(v.duration)||v.duration<60||v.controls||v.autoplay||
+       !v.closest('main,article,[role=main]')||v.parentElement.closest('[aria-hidden=true],header,.teaser,.trial,.preroll-player,[data-preview]')||
+       rect.left<0||rect.top<0||rect.right>innerWidth+2||rect.height>innerHeight+2||rect.top>innerHeight-rect.height*.4||
+       document.querySelector('iframe,[data-advertisement],.ad-playing,.trial-tip,.pay-mask'))return false;
+    // A named catalogue player can preload its first frame without
+    // social metadata. Its slug, page title and heading already match.
+    // The button below must still advertise that exact name in this stage.
+    if(stageTitle)return true;
+    const norm=s=>(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const title=norm(document.querySelector('meta[property="og:title"]')?.content);
+    return title.length>=5&&!!document.querySelector('meta[property="og:video"][content],meta[property="og:video:secure_url"][content]')&&
+      [...document.querySelectorAll('h1,h2')].some(h=>visible(h)&&!h.closest(excluded)&&norm(h.innerText)===title);
+  })();
   if(!videos.length||videos.length>2||[...videos,...audio].some(v=>!v.paused||v.played.length||v.ended||v.currentTime||
-      v.src||v.currentSrc||v.querySelector('source[src]')||v.srcObject||v.mediaKeys||v.error||v.networkState||v.readyState||
-      v.loop||v.closest(mediaExclusions)||v.closest('[aria-hidden=true]')&&!visible(v)))return false;
+      !prepared&&(v.src||v.currentSrc||v.querySelector('source[src]')||v.networkState||v.readyState)||
+      v.srcObject||v.mediaKeys||v.error||v.loop||v.closest(mediaExclusions)||v.closest('[aria-hidden=true]')&&!visible(v)))return false;
   const surfaces=videos.filter(v=>v.clientWidth>=Math.max(300,innerWidth*.7)&&v.clientHeight>=Math.max(160,innerHeight*.65));
   if(surfaces.length!==1||videos.some(v=>v!==surfaces[0]&&(visible(v)||!v.closest('.video-js,[data-player]')?.contains(surfaces[0]))))return false;
   const surface=surfaces[0].getBoundingClientRect();
@@ -519,6 +561,7 @@ function startCuedVideo(workPage=false){
   const parked=videos.length===1&&Math.abs(surface.left)<2&&Math.abs(surface.bottom)<2&&
     Math.abs(surface.width-innerWidth)<2&&Math.abs(surface.height-innerHeight)<2;
   const area=parked?{left:0,top:0,width:innerWidth,height:innerHeight}:surface;
+  const align=prepared && area.bottom>innerHeight+area.height*.2;
   const hits=[...document.querySelectorAll('button[class*="play" i],button[data-action="play"]')].filter(b=>{
     if(!visible(b)||b.form||b.hasAttribute('formaction')||b.closest(excluded)||
        b.matches('[aria-haspopup],[aria-expanded],[aria-pressed=true]')||
@@ -529,22 +572,47 @@ function startCuedVideo(workPage=false){
       // than a bare Play button. Match the exact advertised work, never
       // a suggestion or an unlabelled play action elsewhere on the page.
       const normalize=s=>(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-      const name=normalize(document.querySelector('meta[property="og:title"]')?.content);
+      const name=stageTitle||normalize(document.querySelector('meta[property="og:title"]')?.content);
+      const cue=normalize(b.ariaLabel)
+      const region=surfaces[0].closest('main,article,[role=main]')
+      // A lecture player may announce "Play title: <work>" or "Play entry".
+      // Require the exact advertised action and the matching visible heading.
+      const action=/^play(?:\s+|\s*[:,.-]\s*)(entry|title)\b/i.exec(b.ariaLabel||'')
+      const entry=!stageTitle && action && cue==='play'+action[1].toLowerCase()+name &&
+        name.length>=6 && location.protocol==='https:' && region?.contains(b) &&
+        document.querySelectorAll('h1').length===1 && [...region.querySelectorAll('h1')].some(h=>
+          visible(h)&&!h.closest(excluded)&&normalize(h.innerText)===name) &&
+        !!document.querySelector('meta[property="og:video"],meta[property="og:video:secure_url"]')
       if(videos.length!==1||!/^\/(?:media|video|videos)\//i.test(location.pathname)||!visible(surfaces[0])||
          !b.matches('[class*="pre-playback-play-button" i]')||!/^play\b/i.test(b.ariaLabel||'')||
-         !document.querySelector('meta[property="og:type"][content^="video"]')||name.length<4||
-         normalize(b.ariaLabel)!=='play'+name||!normalize(document.title).includes(name)||
+         (stageTitle?!surfaces[0].closest('main,article,[role=main]').contains(b):
+           !document.querySelector('meta[property="og:type"][content^="video"]'))||name.length<4||
+         (!entry&&cue!=='play'+name)||!normalize(document.title).includes(name)||
          /subscribe|sign in|register|trailer|preview|advert|download|buy|payment|purchase|试[播看]|会员|广告|预告|付费|登录|验证|购买|下载/i.test(labels.join(' ')))return false;
     }else if(!labels.length||!labels.every(s=>/^(?:play(?: video)?|播放(?:视频)?|播放影片|开始播放)$/i.test(s)))return false;
     const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
     return r.width>=36&&r.height>=36&&r.width<=area.width*.45&&r.height<=area.height*.55&&
       Math.abs(x-area.left-area.width/2)<area.width*.15&&Math.abs(y-area.top-area.height/2)<area.height*.16&&
-      b.contains(document.elementFromPoint(x,y));
+      (align || b.contains(document.elementFromPoint(x,y)));
   });
   if(hits.length!==1)return false;
+  // A tall masthead may leave the centre below the fold. Align only a
+  // verified, partially visible work once. Re-read the whole document and
+  // hit-test the new control position before attempting any interaction.
+  if(align){
+    const root=surfaces[0].closest('main,article,[role=main]');
+    const front=document.elementFromPoint(area.left+area.width/2,(area.top+innerHeight)/2);
+    if(globalThis.__lgAlignedWork || !front || !root?.contains(front) || !root.contains(hits[0]) ||
+       front.closest(excluded)&&front!==surfaces[0])return false;
+    globalThis.__lgAlignedWork=location.href;
+    surfaces[0].scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    return startCuedVideo(true);
+  }
   globalThis.__lgRevealed=location.href;
   if(workPage)globalThis.__lgCuedWork=surfaces[0];
+  if(stageTitle)globalThis.__lgCuedTitle=stageTitle;
   hits[0].click();
+  if((prepared||stageTitle) && area.bottom>innerHeight)surfaces[0].scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   return true;
 }
 async function startCuedEmbed(wc,active){
@@ -788,6 +856,60 @@ function theaterSurface(strictGates=false,mirror=false){
       return w*h>.7*Math.max(a.width*a.height,b.width*b.height);
     });
   }
+  // Some lecture players expose their controls to assistive technology
+  // but tag the rendered picture as decorative. Require a published video,
+  // a matching heading and an already playing, single visible player.
+  function publishedWork(v){
+    const box=v.closest(playerBox),rect=v.getBoundingClientRect();
+    // Starting the verified work may reveal a narrow transport strip.
+    // Allow only that small reflow on the same, already advancing element.
+    const bottomSlack=v===globalThis.__lgCuedWork?Math.min(12,rect.height*.03):2;
+    const normalize=s=>(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    // Public catalogues can start the feature before we see a start button.
+    // Only recognize a playing feature when the title, heading and slug agree.
+    const trustedHeading=!document.querySelector('meta[property^="og:"]')&&(
+      v===globalThis.__lgCuedWork && globalThis.__lgRevealed===location.href && globalThis.__lgCuedTitle ||
+      (()=>{
+        if(window!==window.top||location.protocol!=='https:'||location.search||location.hash||
+           !/^\/media\/[^/]+\/[\w-]{6,50}\/?$/i.test(location.pathname)||
+           document.querySelector('form[action*="login" i],.restricted,[data-advertisement]'))return '';
+        let slug='';
+        try{slug=normalize(decodeURIComponent(location.pathname.split('/')[2]));}catch{return '';}
+        const landmark='main,article,[role=main]';
+        const primary=!!document.querySelector('h1');
+        const names=[...document.querySelectorAll(primary?'h1':'h2')].filter(h=>visible(h)&&!h.closest(exclude)&&
+          (primary||h.closest(landmark)&&h.closest(landmark)===v.closest(landmark)&&
+            !h.closest('a,button,form,header,.related,.recommend,.card,.video-card,.preview')&&normalize(h.innerText)===slug));
+        if(names.length!==1||!names[0].closest(landmark))return '';
+        const label=normalize(names[0].innerText);
+        return label.length>=6&&label===slug&&normalize(document.title).startsWith(label)?label:'';
+      })());
+    if(!box||box===v||!visible(box)||!box.closest('main,article,[role=main]')||
+       v.parentElement.closest('[aria-hidden=true],header,footer,[data-trial],[data-preview],[data-paywall],.preroll-player,.video-ad,.ad-playing')||
+       v.paused||v.ended||!v.currentTime||!v.videoWidth||!v.videoHeight||v.duration<60||
+       v.clientWidth<Math.max(360,innerWidth*.45)||v.clientHeight<Math.max(180,innerHeight*.35)||
+       Math.abs(box.clientWidth-v.clientWidth)>v.clientWidth*.15||Math.abs(box.clientHeight-v.clientHeight)>v.clientHeight*.3||
+       rect.left<0||rect.top<0||rect.right>innerWidth+2||
+       document.querySelector('iframe,audio,[data-age-gate],[data-consent],[data-captcha],.ad-playing,.trial-tip,.pay-mask')||
+       !trustedHeading&&(!document.querySelector('meta[property="og:type"][content^="video" i]')||
+       !document.querySelector('meta[property="og:video"][content],meta[property="og:video:secure_url"][content]')))return false;
+    const name=trustedHeading||normalize(document.querySelector('meta[property="og:title"]')?.content);
+    if(!(name.length>=5&&normalize(document.title).includes(name)&&
+       [...document.querySelectorAll('h1,h2')].some(el=>visible(el)&&!el.closest(exclude)&&normalize(el.innerText)===name)))return false;
+    if(rect.bottom<=innerHeight+bottomSlack)return true;
+    // An auto-started feature may sit just below a short masthead. Align
+    // once from the page top, never on a later user scroll. Keep the same
+    // full-view requirement after layout, including for fixed players.
+    if(!trustedHeading||globalThis.__lgAlignedWork||scrollY||rect.width<innerWidth*.8||
+       rect.height>innerHeight||rect.height<innerHeight*.7||rect.bottom-innerHeight>rect.height*.15||
+       !box.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)))return false;
+    globalThis.__lgAlignedWork=location.href;
+    v.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    const aligned=v.getBoundingClientRect();
+    return aligned.left>=0&&aligned.top>=0&&aligned.right<=innerWidth+2&&aligned.bottom<=innerHeight+bottomSlack&&
+      box.contains(document.elementFromPoint(aligned.left+aligned.width/2,aligned.top+aligned.height/2));
+  }
+  let declared;
   const candidates=[...document.querySelectorAll('video,iframe[src]')].filter(el=>{
     if(!visible(el)||el.clientWidth<240||el.clientHeight<130)return false;
     if(el.closest(exclude)){
@@ -796,9 +918,13 @@ function theaterSurface(strictGates=false,mirror=false){
       // video. Never start a hidden element or promote a preview.
       if(el.tagName!=='VIDEO'||!el.matches('[aria-hidden=true]')||!el.played.length||el.readyState<2||
          !Number.isFinite(el.duration)||el.duration<15||el.loop||el.error||el.mediaKeys||el.srcObject||
-         el.clientWidth<innerWidth*.82||el.clientHeight<innerHeight*.72||
-         document.querySelectorAll('video').length!==1||el!==globalThis.__lgCuedWork&&!el.closest('.stage,[class$="_stage"],[class$="-stage"]')||
+         document.querySelectorAll('video').length!==1||
          el.closest(exclude.replace(',[aria-hidden=true]','')+',a,form,[inert],.promo,.teaser,.trial,.paywall,[data-drm],[data-advertisement]'))return false;
+      if(el.clientWidth<innerWidth*.82||el.clientHeight<innerHeight*.72||
+         el!==globalThis.__lgCuedWork&&!el.closest('.stage,[class$="_stage"],[class$="-stage"]')){
+        if(!publishedWork(el))return false;
+        declared=el;
+      }
     }
     // Before activation a media element may briefly have dimensions, but
     // styling it as the screen would hide its own native loader control.
@@ -868,6 +994,7 @@ function theaterSurface(strictGates=false,mirror=false){
     if(el.parentElement===document.body&&document.body&&!el.closest(playerBox))el.controls=true;
   }
   el.setAttribute('data-lg-primary','');
+  if(el===declared)globalThis.__lgCuedWork=el;
   // Some players replace a bootstrap or pre-roll video element in place.
   // Only take over a single successor inside the same retained player shell.
   // Do not search the rest of the page, advance an episode or resume playback.
