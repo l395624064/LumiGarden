@@ -147,12 +147,45 @@ function readExtension(file,{beforeRead,beforeInflate,expectedHash}={}){
   const pkg=decodePackage(bytes,beforeInflate);
   if(pkg.manifest?.version===2){
     const semver=global.lumiHost?require(path.join(global.lumiHost.base,'node_modules','semver')):require('semver');
-    if(!semver.gte(require('../../../package.json').version,pkg.manifest.minAppVersion))
+    if(!semver.gte(require('./asset-metadata.cjs').clientVersion(require('../../../package.json')),pkg.manifest.minAppVersion))
       throw Error('请先升级到 LumiGarden '+pkg.manifest.minAppVersion+' 或更高版本');
   }
   if(pkg.type==='scenes'&&pkg.config.scenes.some(row=>row?.model==='reunion'))pkg.migrated=true;
   pkg.config=validateConfig(pkg.config);
   return pkg;
+}
+// Store a normal studio fallback in scenes. A rollback to the previous
+// program can still load the complete library, and its ordinary settings writes
+// retain the matching media on the owning extension record. Restore only the
+// two pinned media sets, without ever shipping the media twice over IPC.
+function persistedLibrary(next){
+  if(!next.scenes.some(s=>s.reel))return next;
+  const extensions=next.extensions.map(r=>({...r}));
+  const scenes=next.scenes.map(s=>{
+    if(!s.reel)return s;
+    const {reel,...rest}=s;
+    const owner=extensions.find(r=>r.type==='scenes'&&(r.members?.some(m=>m.id===s.id)||r.reelIds?.includes(s.id)));
+    if(!owner)throw Error('未找到互动场景所属的扩展，已停止写入');
+    (owner.reelMedia??={})[s.id]=reel;
+    return rest;
+  });
+  return {...next,scenes,extensions};
+}
+function restoreReels(data){
+  const media=new Map();
+  for(const record of data.extensions){
+    if(record.type!=='scenes'||!record.reelMedia)continue;
+    for(const [id,value] of Object.entries(record.reelMedia)){
+      if(record.members?.some(m=>m.id===id)||record.reelIds?.includes(id))media.set(id,value);
+    }
+    delete record.reelMedia;
+  }
+  return data.scenes.map(row=>{
+    if(!media.has(row?.id))return row;
+    // A corrupt optional clip must not make unrelated extensions unreadable.
+    try{return {...row,reel:require('./studio-config.cjs').validateReel(row,media.get(row.id))};}
+    catch{return row;}
+  });
 }
 function extensionStore(dir,{getSites,saveSites,assets,starterScene,starterSkin}){
   // The development gallery exercises all rigs. A shipped installation only
@@ -183,7 +216,7 @@ function extensionStore(dir,{getSites,saveSites,assets,starterScene,starterSkin}
     if(!Array.isArray(data.extensions)||data.extensions.some(x=>!types.includes(x.type)||typeof x.name!=='string'||
       !Number.isSafeInteger(x.count)||!Number.isSafeInteger(x.at)||!/^[\da-f]{64}$/i.test(x.id)))throw Error();
     if(!Array.isArray(data.scenes))throw Error();
-    state={extensions:data.extensions,scenes:savedScenes(data.scenes),skins:validateSkins(data.skins||[]),activeSkin:data.activeSkin||'default'};
+    state={extensions:data.extensions,scenes:savedScenes(restoreReels(data)),skins:validateSkins(data.skins||[]),activeSkin:data.activeSkin||'default'};
   }catch(e){if(e.code!=='ENOENT')error='无法读取扩展记录，已保留原文件。';}
   const {starterDefaults,networkDefaults,hasLumiArtwork,lumi,aurora}=require('./skin-config.cjs');
   const lean=starterScene==='train',minimal=starterSkin==='default';
@@ -207,9 +240,9 @@ function extensionStore(dir,{getSites,saveSites,assets,starterScene,starterSkin}
   }
   function list(){
     const live=assets?.list(),art={...live?.sceneArt};
-    const local=state.scenes.map(({texture,preview,...s})=>{
+    const local=state.scenes.map(({texture,preview,reel,...s})=>{
       delete art[s.id];
-      if(texture||preview)art[s.id]={...(texture&&{texture}),...(preview&&{preview})};
+      if(texture||preview||reel)art[s.id]={...(texture&&{texture}),...(preview&&{preview}),...(reel&&{reel})};
       return s;
     });
     const scenes=append([...new Map([...included,...local].map(row=>[row.id,row])).values()],live?.scenes);
@@ -292,7 +325,7 @@ function extensionStore(dir,{getSites,saveSites,assets,starterScene,starterSkin}
     const filePath=store?.file||file;
     const tmp=filePath+'.tmp-'+randomUUID();
     try{
-      fs.writeFileSync(tmp,JSON.stringify(next),{flag:'wx'});
+      fs.writeFileSync(tmp,JSON.stringify(store?next:persistedLibrary(next)),{flag:'wx'});
       fs.renameSync(tmp,filePath);
     }catch(e){try{fs.unlinkSync(tmp);}catch{}throw e;}
     if(!store)state=next;
@@ -486,6 +519,7 @@ function extensionStore(dir,{getSites,saveSites,assets,starterScene,starterSkin}
     if(changed){
       const previous=state;
       const record={id,type,name,count,at:Date.now(),...packageCredits(pkg)};
+      if(type==='scenes'&&config.scenes.some(s=>s.reel))record.reelIds=config.scenes.filter(s=>s.reel).map(s=>s.id);
       persist({...next,extensions:[record,...state.extensions.filter(e=>e.id!==id)]});
       try{if(updatedSites)saveSites(updatedSites);}
       catch(e){persist(previous);throw e;}

@@ -36,11 +36,12 @@ function scenes(rows){
   const sceneArt=Object.create(null);
   const configs=validateScenes(rows.map(row=>{
     if(!row||typeof row!=='object'||Array.isArray(row))throw Error('场景需要配置对象');
-    const {texture,preview,...config}=row;
+    const {texture,preview,reel,...config}=row;
     return config;
   }));
   configs.forEach(({id,model},n)=>{
-    const {texture,preview}=rows[n],art={};
+    const {texture,preview,reel}=rows[n],art={};
+    if(reel!==undefined)art.reel=require('./studio-config.cjs').validateReel(configs[n],reel);
     // Retired previews and atlas coordinates do not match the new cabin.
     // Validate old assets but keep the installed train artwork.
     if(rows[n].model==='reunion'){
@@ -53,7 +54,7 @@ function scenes(rows){
       art.texture=image(texture,sceneTextures[model]);
     }
     if(preview!==undefined)art.preview=image(preview);
-    if(art.preview||art.texture)sceneArt[id]=art;
+    if(art.preview||art.texture||art.reel)sceneArt[id]=art;
   });
   return {scenes:configs,sceneArt};
 }

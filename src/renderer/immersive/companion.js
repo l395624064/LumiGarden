@@ -44,16 +44,17 @@ const room=(()=>{
     displaySources();
     const n=rows.length;
     const slots=capacity(),overflow=Math.max(0,n-slots);
-    $('roomStart').disabled=!n;
+    const program=programFor();
+    $('roomStart').disabled=!n&&(!program||reading);
     const waiting=mode.value==='loop'&&!timer.checked?' 部待手动换组':' 部候播';
-    const note=overflow?overflow+waiting:current().model==='tower'&&document.documentElement.dataset.scenes!=='flat'?'三维电视塔 · 17 台电视共享 '+current().screens+' 路片源':n<current().screens?'优先安排正向主屏，空屏保留':'所有屏幕均有影片';
+    const note=overflow?overflow+waiting:current().model==='tower'&&document.documentElement.dataset.scenes!=='flat'?'三维电视塔 · 17 台电视共享 '+current().screens+' 路片源':n<current().screens?(program?'其余放映位使用试映短片':'优先安排正向主屏，空屏保留'):'所有屏幕均有影片';
     const p=pages.get(source);
     const empty=reading?'正在读取片单…':source==='theater'?'光影剧场还没有可播放的小窗。可先在搜索结果或网络存储中打开影片。':
       !p?'从搜索结果或个人影片库中选择影片。':
       p.collecting?'正在采集，找到片源后会自动加入片单。':!p.visible.length&&p.total?'当前筛选没有结果，请返回页签调整筛选。':
       p.visible.length?'当前结果中没有视频直链、磁力链接或站点播放器。':'这份片单尚无影片，请切换片单或重新搜索。';
-    const help=rows.some(row=>row.web)?' · 网页如需手动播放，请点「操作网页」':'';
-    $('roomHint').textContent=!n?empty:
+    const help=rows.some(row=>row.web)?(program?' · 选择网页放映位即可操作原页':' · 网页如需手动播放，请点「操作网页」'):'';
+    $('roomHint').textContent=!n?(program&&!reading?'可直接体验，也可以进入后选择本地影片。含惊吓和闪光，建议先调低音量。':empty):
       '片单 '+n+' 部 · 同时播放 '+Math.min(n,slots)+' 部 · '+note+help;
     $('roomSearch').hidden=!!n||reading;
   }
@@ -220,7 +221,10 @@ const room=(()=>{
       const spatial=document.documentElement.dataset.scenes!=='flat';
       const orbit=spatial&&model==='tower';
       const count=screens+(orbit?' 路':' 屏');
-      button.title=name+' · '+count+' · '+view+' '+config.fov+'°';
+      const activeReel=programFor(config);
+      const detail=activeReel?(activeReel.kind==='hall'?'第一人称 · 循环探索':'座椅视角 · 约 5 分钟'):
+        artwork[id]?.reel?'固定机位 · 互动需三维组件':view+'机位 · '+config.fov+'° 视角';
+      button.title=name+' · '+count+' · '+detail;
       const preview=node('span','room-preview'),image=node('img');
       // The 2D renderer still needs its original calibrated screen apertures.
       const rendered=spatial&&!artwork[id]&&['tower','train'].includes(model);
@@ -231,11 +235,11 @@ const room=(()=>{
       preview.style.filter='brightness('+config.brightness+')';
       preview.append(image);
       const weather=config.weatherIntensity&&config.weather!=='none'?(config.weather==='rain'?'雨':'雪'):'';
-      if(model==='studio')preview.append(node('span','room-variant',spatial?'原创 3D':'固定机位'));
+      if(model==='studio')preview.append(node('span','room-variant',activeReel?'互动 · v1.0':spatial?'原创 3D':'固定机位'));
       else if(id!==model)preview.append(node('span','room-variant',weather?'自定义 · '+weather:'自定义'));
       const title=node('strong','',name);
       if(orbit&&id===model)preview.append(node('span','room-variant','360° 绕塔'));
-      button.append(preview,title,node('small','',count),node('span','room-view-note',view+'机位 · '+config.fov+'° 视角'));
+      button.append(preview,title,node('small','',count),node('span','room-view-note',detail));
       choices.append(button);menu.add(new Option(name,id));
     }
     theme(themes.has(style)?style:themes.keys().next().value);
@@ -378,6 +382,7 @@ const room=(()=>{
     faults.clear();
     entrance?.destroy();
     entrance=null;
+    if(programFor()){setFullscreen(watchConfig.roomFullscreen!==false);return}
     if(!canEnter())return;
     setFullscreen(watchConfig.roomFullscreen!==false);
     const cover=$('themes').querySelector('[aria-pressed=true] img');
@@ -429,7 +434,7 @@ const room=(()=>{
   }
   function privacyChanged(){
     if(page.hidden||previewing)return;
-    if(playing&&players.size)return;
+    if(playing&&(players.size||scene?.interactive))return;
     stop();showPicker(source);
   }
   // Pointer movement can reveal hints, but only the remote opens the panel.
@@ -565,11 +570,12 @@ const room=(()=>{
   function syncPlayback(){
     scene?.pause?.(paused||!!entrance);
     ambience?.pause(paused||!!entrance);
+    if(scene?.interactive){scene.sync();return}
     const rows=active();
     if(sound>=rows.length)listen(0);
     for(const f of players.values()){
       if(!f.seq)continue;
-      const hold=paused||!!f.paused||!!entrance||!rows.includes(f);
+      const hold=paused||!!f.paused||!!entrance||!!programFor()||!rows.includes(f);
       if(f.held===hold)continue;
       f.held=hold;command(f.id,'pause',hold,f.seq);
       if(f.web)continue;
@@ -616,6 +622,8 @@ const room=(()=>{
     unmount();
     $('walkHint').hidden=true;reveal();
     syncPlayback();
+    const program=programFor();
+    if(program)return launchProgram(op,program);
     const videos=active().map(p=>p.video);
     if(!videos.length&&!previewing)throw Error('片单中没有可播放的影片');
     // Let the preview compositor submit a frame before loading a heavy model.
@@ -700,6 +708,57 @@ const room=(()=>{
     }
     return warning;
   }
+  // Only the two catalog programs verified by the main process can use the
+  // bundled renderer. A normal studio and its entire player path are unchanged.
+  function programFor(config=current()){
+    const reel=config&&artwork[config.id]?.reel;
+    return config?.model==='studio'&&reel&&document.documentElement.dataset.scenes!=='flat'?reel:null;
+  }
+  async function launchProgram(op,program){
+    const [module,projection]=await Promise.all([import('./programs/night-reel.js'),import('./scenes/scene.js')]);
+    if(op!==epoch||!playing)return;
+    const config=current();
+    let chosen=null;
+    stage.dataset.model=config.model;stage.dataset.scene=config.id;stage.dataset.engine='reel';
+    hud.hidden=true;
+    scene=module.openMidnight(stage,program,{
+      exit:()=>{if(playing&&op===epoch)back()},
+      fullscreen:()=>setFullscreen(!fullscreen),
+      hasNext:!!plan&&plan.itemIds.length>players.size,advance,
+      project:projection.webScreens,
+      players:active,
+      web:f=>{if(f.web)editWeb(f)},
+      route(front,enabled,blocked,level=0,watch=false){
+        if(op!==epoch||!playing)return;
+        if(editing){enabled=new Set([editing]);front=editing;blocked=false}
+        if(front!==chosen){
+          if(front){
+            sound=active().indexOf(front);
+            command(front.id,'listen').catch(toast);
+          }else if(chosen?.web&&!chosen.video.muted){
+            command(chosen.id,'mute').catch(toast);
+          }
+          chosen=front;
+        }
+        for(const f of players.values()){
+          const v=f.video,hold=blocked||!enabled.has(f)||!!f.paused;
+          if(!watch||front!==f||hold)v.muted=f!==front||hold||!level;
+          if(level&&!watch)v.volume=level;
+          if(!f.seq||hold===f.held)continue;
+          f.held=hold;command(f.id,'pause',hold,f.seq).catch(toast);
+          if(f.web)continue;
+          if(hold)v.pause();
+          else {
+            const seq=f.seq;
+            v.play().catch(e=>{if(op===epoch&&f.seq===seq&&e.name!=='AbortError')command(f.id,'error',null,seq)});
+          }
+        }
+      }
+    });
+    scene.sync();
+    $('roomBadge').textContent=config.name;
+  }
+
   async function loadPlayers(){
     const op=++epoch;
     freezeClock();
@@ -713,6 +772,10 @@ const room=(()=>{
     $('roomBadge').textContent='正在布置场景…';
     try{
       beginEntrance();
+      if(!plan.itemIds.length&&programFor()){
+        await mount(op);
+        return;
+      }
       const count=await api.companion({action:'start',...plan});
       for(let i=0;op===epoch&&i<100&&players.size<count;i++)await new Promise(resolve=>setTimeout(resolve,15));
       if(op!==epoch)return;
@@ -726,7 +789,7 @@ const room=(()=>{
   }
   async function start(){
     const id=source,itemIds=rows.map(row=>row.id);
-    if(page.hidden||!itemIds.length||playing)return;
+    if(page.hidden||!itemIds.length&&(!programFor()||reading)||playing)return;
     if(timer.checked&&!minutes.reportValidity())return;
     clearTimeout(refreshTimer);refreshTimer=0;
     plan={id,itemIds,mode:mode.value,minutes:timer.checked?minutes.valueAsNumber:0};
@@ -817,6 +880,7 @@ const room=(()=>{
     if(event==='reset')resetPlayer(f);
     if(event==='failed'){badge.textContent=f.title+' · '+data;notice();}
     if(event==='close')remove(f);
+    if(scene?.interactive&&['close','reset','failed'].includes(event))scene.sync();
   }
   library.onclick=async()=>{
     const op=epoch;
@@ -868,7 +932,7 @@ const room=(()=>{
   // Report dialogs are attached on demand and removed again on close.
   focusGuard.observe(document.body,{childList:true});
   window.addEventListener('keydown',e=>{
-    if(page.hidden||e.key!=='Escape'||modal())return;
+    if(page.hidden||e.key!=='Escape'||modal()||scene?.interactive&&!editing)return;
     e.stopPropagation();
     if(!pageMenu.hidden){closePages();changePage.focus({preventScroll:true});}
     else if(entrance)skipEntrance();

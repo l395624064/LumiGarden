@@ -42,7 +42,15 @@ function author(value,i) {
   }
   return entry;
 }
-function version(value,label) {
+function clientVersion({version,lumiPatch}) {
+  return /^\d+\.\d+\.\d+-beta\.\d+$/.test(version)&&Number.isInteger(lumiPatch)&&lumiPatch>0&&lumiPatch<=999
+    ? version+'.'+lumiPatch : version;
+}
+function version(value,label,allowPatch=false) {
+  if(allowPatch&&typeof value==='string'&&/-beta\.\d+\.[1-9]\d{0,2}$/.test(value)){
+    version(value.slice(0,value.lastIndexOf('.')),'框架');
+    return value;
+  }
   if(typeof value!=='string'||value.length>64||
      !/^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}(?:-(?:alpha|beta|rc)\.(?:0|[1-9]\d{0,8}))?$/.test(value))
     throw Error(label+' 版本号无效，例如 1.0.0 或 2.0.0-beta.52');
@@ -56,10 +64,10 @@ function metadata(type,meta) {
     throw Error('packageId 应为稳定的英文小写编号，字母开头，可用数字及点、短横线或下划线分段，最长 96 字');
   const name=text(meta.name,100,'资产名');
   const releaseVersion=version(meta.releaseVersion,'资产');
-  const minAppVersion=version(meta.minAppVersion,'最低软件版本');
+  const minAppVersion=version(meta.minAppVersion,'最低软件版本',true);
   const [core,stage]=minAppVersion.split('-');
   if(Number(core.split('.')[0])<2 || (core==='2.0.0' && stage &&
-    (stage.startsWith('alpha.') || (stage.startsWith('beta.') && Number(stage.slice(5))<52))))
+    (stage.startsWith('alpha.') || (stage.startsWith('beta.') && Number(stage.split('.')[1])<52))))
     throw Error('四文件包最低支持 LumiGarden '+minimum);
   only(p,['authors','summary','features','usage','requirements','tags'],'properties');
   if(!Array.isArray(p.authors)||!p.authors.length||p.authors.length>64)throw Error('authors 需要 1 到 64 位公开署名');
@@ -85,5 +93,5 @@ function readme(type,{name,packageId,releaseVersion,minAppVersion,properties:p})
     '资产编号 '+md(packageId)+' · 版本 '+releaseVersion,''].join('\n');
 }
 
-module.exports={metadata,readme,destinations,minimum};
+module.exports={metadata,readme,destinations,minimum,clientVersion};
 

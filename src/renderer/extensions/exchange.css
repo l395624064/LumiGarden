@@ -38,6 +38,12 @@ label.exchange-entry:hover{background:var(--soft);cursor:pointer}
 .exchange-tag{font-size:12px;color:var(--accent);background:var(--deep);border-radius:6px;padding:4px 9px}
 .exchange-tag[data-kind=conflict]{color:#ffbc86;background:#462f24}
 .exchange-tag[data-kind=same]{color:#b9ccdd;background:#2d3a47}
+/* A skin may provide a settings wallpaper. Keep the project credits
+   independent, even when a different skin is applied while this tab is open. */
+#settings:has(> #creditPanel:not([hidden])){
+  --accent:#55d9bc;--text:#ebf0f3;
+  color:var(--text);background:#161b20;
+}
 #creditPanel{overflow:auto;padding:3px 6px 12px 0;min-height:0}
 #creditPanel .row button{color:var(--accent)}
 .credit-cards{margin:14px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px}

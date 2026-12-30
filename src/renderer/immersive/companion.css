@@ -3,6 +3,10 @@ html[data-current-view=companion] #theater{display:none}
 #roomStage,#roomHud{position:absolute;inset:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;pointer-events:none}
 #roomStage{container-type:size;overflow:hidden;background:#090e11;isolation:isolate}
 #roomHud{z-index:1}
+#roomStage[data-engine=reel]{contain:strict}
+#roomStage[data-engine=reel] .room-surface.editing{left:50%;width:min(94cqw,155cqh);z-index:32!important}
+#roomStage[data-engine=reel] .room-surface.editing footer{z-index:4}
+#roomStage[data-engine=reel]>.room-program{display:contents;pointer-events:auto}
 /* Isolated web guests (1–6) show through the CRTs. Editing stays above at 20. */
 #roomStage[data-engine=three]:is([data-model=rain],[data-model=cockpit],[data-model=train],[data-model=tower],[data-model=studio])>canvas{z-index:10}
 #roomStage[data-engine=flat][data-model=cockpit]>.room-surface:not(.editing){clip-path:var(--visor-cut)}

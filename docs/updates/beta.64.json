@@ -1,29 +1,28 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.008",
+    "version": "2.0.0-beta.64.009",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "增强对图文混排、日期列表和课程目录的识别，减少漏掉同站视频的情况。",
-      "综合搜索混入文章时，优先核对标题匹配、带视频标记的栏目结果。不增加每站的详情检查数量。",
-      "改进嵌入播放和延迟加载页面的识别，交叉核对作品标题、日期和播放器位置，减少把推荐内容当成正片的情况。",
-      "保留现有设置、网站和扩展。新增网站可在免费商城按需获取，安装补丁不会自动添加站点。"
+      "为《回信公馆》和《成天列车》v1.0 增加互动放映支持。安装场景和三维组件后，可直接体验，也可以带片单进入。",
+      "支持老式电视、相框和座椅屏幕上的片单接映、本地选片、原网页操作和手动换组。",
+      "商城按累计补丁判断兼容性。保留已有影片库、网站、皮肤和扩展，新场景需另行获取。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 8,
-    "display": "beta.64.008",
+    "patch": 9,
+    "display": "beta.64.009",
     "core": {
-      "size": 1240983,
-      "sha256": "35fc27b88e191a183ff168ac84634bbffc98e0d58c446f4c8216ee65a8493668",
-      "tree": "d240ced2f139259bab7c34fae4be79a4777a3d83fa68a82ca8e08a0d0b77bec3"
+      "size": 1244133,
+      "sha256": "3238cc1e2226ef8a718bcff6a221419bb80ffcd760d92d5e6a45eb1a5bbf9b9b",
+      "tree": "fab09ed02e779d982fe66a46fa314d44c67f23c5bf1139d9409db9dd676eb93f"
     },
     "art": {
-      "size": 1959056,
-      "sha256": "b3d57c132eb1486f05958e32f5651efa09dfacbe83eea27be2c2056da7a658a2",
-      "tree": "082ef9ff7d1a0a6fad5c4fd0ef00748fcfe1035c8d9fef242bf185244ed70fe4"
+      "size": 2229873,
+      "sha256": "61a421f37bf559a04cc62c609671409015af619c075941819c1d26cb27376a55",
+      "tree": "1a40362c9234a20d45e7b3de47a6b7468db029be15664c1b5954d2ef1c1e66ed"
     }
   },
-  "signature": "DG+/DWMruoCYNl3USq+K1aVCNPolNs5WBPS8srYQAN9aU8fn6TgyiCim31P+FD2srRzKgsHKk6K4voi+ysoZBw=="
+  "signature": "DxDv91ONInKFgSqFGEvdDw+tIKuClUHskiM2AgxtdmBByO5eL8vAyyx5SPWXOsfmiF65nR20cXQPMV7yiuGXCg=="
 }

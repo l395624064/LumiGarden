@@ -87,4 +87,30 @@ function validateStudio(input,fail){
   check(used.size===meshes.length,'有未使用的网格');
   return {eye,target,background,screens,objects,meshes};
 }
-module.exports={validateStudio};
+
+// Built-in interactive scenes can supply a fixed set of binary media. Nothing
+// here is a path, a shader, a selector or a module address. Check published bytes
+// before a decoder can see them. Keep v1 media pinned even after a new revision.
+const reelLibrary={
+  hall:{id:'lg-original-letterhall',screens:3,files:14,digest:'5c4924c9a19890602b481fa1edfa54a7669630385d0b6955d4fa2cc2b6e352fa'},
+  ride:{id:'lg-original-tideride',screens:6,files:17,digest:'f1970b2790dc11b9dbe7395e16b9b5ebe51a19432f1b0ae0b7f0923884f41ee7'}
+};
+function validateReel(scene,reel){
+  const fail=()=>{throw Error('互动场景的媒体版本、屏幕或资源校验不匹配，请重新取得原包');};
+  const plain=o=>!!o&&[null,Object.prototype].includes(Object.getPrototypeOf(o))&&
+    Reflect.ownKeys(o).every(k=>typeof k==='string'&&Object.prototype.propertyIsEnumerable.call(o,k)&&
+      Object.hasOwn(Object.getOwnPropertyDescriptor(o,k),'value'));
+  if(!plain(reel)||Object.keys(reel).sort().join(',')!=='data,kind,revision'||reel.revision!==1||
+     typeof reel.kind!=='string'||!Object.hasOwn(reelLibrary,reel.kind))fail();
+  const preset=reelLibrary[reel.kind],data=reel.data;
+  if(scene.id!==preset.id||scene.model!=='studio'||scene.screens!==preset.screens||!plain(data)||
+     Object.keys(data).length!==preset.files)fail();
+  let bytes=0;
+  const files=Object.keys(data).sort().map(k=>{
+    if(!/^[a-z][a-z0-9]{0,15}$/.test(k)||typeof data[k]!=='string'||(bytes+=data[k].length)>3*1024*1024)fail();
+    return [k,data[k]];
+  });
+  if(require('node:crypto').createHash('sha256').update(JSON.stringify(files)).digest('hex')!==preset.digest)fail();
+  return {kind:reel.kind,revision:1,data:Object.fromEntries(files)};
+}
+module.exports={validateStudio,validateReel};

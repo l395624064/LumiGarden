@@ -12,6 +12,7 @@ import {studio} from './studio.js';
 import {createOpening} from './scene-intro.js';
 
 import {scenePlay} from './scene-play.js';
+export {webScreens};
 
 function kit(scene,screen,compact=false){
   const surfaces=new Map(), shapes=new Map();
