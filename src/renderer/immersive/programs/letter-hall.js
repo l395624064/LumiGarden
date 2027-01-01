@@ -60,13 +60,92 @@ export function openMidnight(stage,program,room) {
    }else view(name==='click'?shadow:root,name,fn,opts)
   }
  };
- // The companion owns this webview. Project the live DOM surface with the
- // same matrices used by the desktop rooms. No site pixels are read back.
+ // Project the live guest beneath the canvas. Punch only fragments of the
+ // actual video plane which won this frame's depth test. This also clips
+ // partial views round corners without sampling pixels from a web guest.
+ body.style.zIndex='6';
+ body.style.background='transparent';
+ let windowMask=null;
+ function onStage(m){
+  for(let p=m;p;p=p.parent){
+   if(!p.visible)return false;
+   if(p===live.scene)return true
+  }
+  return false
+ }
+ function cutGuest(m){
+  if(!windowMask){
+   const material=new T.ShaderMaterial({
+    uniforms:{worldDepth:{value:null}},
+    depthTest:false,depthWrite:false,blending:T.NoBlending,toneMapped:false,
+    vertexShader:`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform sampler2D worldDepth;
+     void main(){
+      float scene=texelFetch(worldDepth,ivec2(gl_FragCoord.xy),0).r;
+      // Allow for the resolved sample location on a sloping 4x MSAA panel.
+      float dz=max(0.00000042,0.85*fwidth(gl_FragCoord.z));
+      if(abs(scene-gl_FragCoord.z)>dz)discard;
+      gl_FragColor=vec4(0.);
+     }`
+   });
+   windowMask=new T.Mesh(m.geometry,material);
+   windowMask.frustumCulled=false;
+   windowMask.matrixAutoUpdate=windowMask.matrixWorldAutoUpdate=false
+  }
+  windowMask.geometry=m.geometry;
+  windowMask.matrixWorld.copy(m.matrixWorld);
+  windowMask.material.uniforms.worldDepth.value=lensFX.main.depthTexture;
+  const previous=renderer.autoClear;
+  try{
+   renderer.autoClear=false;
+   renderer.render(windowMask,live.cam)
+  }finally{renderer.autoClear=previous}
+ }
+ // A screen can fill the view while one of its corners is already behind
+ // the camera. The regular projection correctly rejects that unsafe quad.
+ // Clip a wrapper along the near plane, keeping the original guest, its
+ // 960 x 540 viewport and playback state intact. Only cutGuest opens it.
+ const toView=new T.Matrix4(),filmBasis=new T.Matrix4(),nearClip=new T.Frustum();
+ const filmWidth=960,filmHeight=540;
+ const filmBounds=new T.Box3(new T.Vector3(),new T.Vector3(filmWidth,filmHeight,0));
+ function trimGuest(m,surface){
+  const cam=live.cam,{width,height}=m.geometry.parameters;
+  const t=toView.multiplyMatrices(cam.matrixWorldInverse,m.matrixWorld),e=t.elements;
+  if(e[8]*e[12]+e[9]*e[13]+e[10]*e[14]>=0)return false;
+  t.multiply(filmBasis.makeScale(width/filmWidth,-height/filmHeight,1).setPosition(-width/2,height/2,0));
+  t.premultiply(cam.projectionMatrix);
+  const w0=e[15],dx=e[3],dy=e[7],l=Math.hypot(dx,dy);
+  if(w0+Math.min(0,dx*filmWidth)+Math.min(0,dy*filmHeight)>cam.near||
+    l<1e-9||!nearClip.setFromProjectionMatrix(t).intersectsBox(filmBounds))return false;
+  // The first axis in pixel space is the gradient of homogeneous w.
+  // The inverse 2D transform on the fixed-size child cancels the rotation.
+  const u=dx/l,v=dy/l,x=(cam.near+.00001-w0)/l;
+  const y=Math.min(0,-v*filmWidth)+Math.min(0,u*filmHeight);
+  const w=Math.max(0,u*filmWidth)+Math.max(0,v*filmHeight)-x;
+  const h=Math.abs(v*filmWidth)+Math.abs(u*filmHeight);
+  if(!(w>0&&h>0))return false;
+  t.multiply(filmBasis.set(u,-v,0,u*x-v*y, v,u,0,v*x+u*y, 0,0,1,0, 0,0,0,1));
+  t.premultiply(filmBasis.set(innerWidth/2,0,0,innerWidth/2, 0,-innerHeight/2,0,innerHeight/2, 0,0,1,0, 0,0,0,1));
+  e[2]=e[6]=e[8]=e[9]=e[11]=e[14]=0;e[10]=1;
+  const s=surface.style;
+  s.setProperty('--ash-window-w',Math.ceil(w)+'px');
+  s.setProperty('--ash-window-h',Math.ceil(h)+'px');
+  s.setProperty('--ash-window-m','matrix3d('+e.join(',')+')');
+  s.setProperty('--ash-film-m','matrix('+[u,-v,v,u,-x,-y].join(',')+')');
+  surface.dataset.ashWindow='';
+  s.visibility='visible';
+  return true
+ }
+ function untrim(surface){
+  if(!surface.hasAttribute('data-ash-window'))return;
+  delete surface.dataset.ashWindow;
+  for(const prop of ['--ash-window-w','--ash-window-h','--ash-window-m','--ash-film-m'])surface.style.removeProperty(prop)
+ }
  function hideGuests(){
-  for(const row of room.players())if(row.video.roomSurface)row.video.roomSurface.style.visibility='hidden'
+  for(const {video:{roomSurface:s}} of room.players())if(s){untrim(s);s.style.visibility='hidden'}
  }
  function drawGuests(planes){
-  if(!live||busy||screenMode>=0||dialog||document.hidden||!planes.length){hideGuests();return}
+  if(!live||!lensFX||busy||screenMode>=0||dialog||document.hidden||!planes.length||live.walk?.type||live.flight?.active||!renderer||renderer.getRenderTarget()){hideGuests();return}
   if(!room.players().some(row=>row.video.roomSurface))return;
   if(lastPanel!==planes[0]||!projection){
    lastPanel=planes[0];
@@ -79,11 +158,17 @@ export function openMidnight(stage,program,room) {
   }
   projection.resize(innerWidth,innerHeight);
   projection.draw();
-  // The three screens are physically moved between rooms during a visit.
-  // A lobby, transition or hidden room cannot project a borrowed surface.
-  for(const {id} of planes)if(!live.playsHere(id)){
-   const row=Media.source(id);
-   if(row?.external&&row.v.roomSurface)row.v.roomSurface.style.visibility='hidden'
+  // Portals are reparented at doors. A stale transform from a hidden
+  // wing must never open the matte over an unrelated piece of geometry.
+  for(const {id,m} of planes){
+   const source=Media.source(id),surface=source?.external&&source.v.roomSurface;
+   if(!surface)continue;
+   if(!live.playsHere(id)||!onStage(m)||live.videos[id]?.hit.zone!==live.roomId){
+    untrim(surface);surface.style.visibility='hidden';continue
+   }
+   if(surface.style.visibility==='visible')untrim(surface);
+   else if(!trimGuest(m,surface)){untrim(surface);continue}
+   cutGuest(m)
   }
  }
  // The rest of this function is compiled from the same scene sources as
@@ -156,9 +241,9 @@ function adjust(){
 function createRenderer(){
  if(renderer)return;
  const canvas=$('stage');
- const gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance',alpha:false,stencil:false});
+ const gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance',alpha:true,stencil:false});
  if(!gl)throw Error('WebGL 2 不可用，请使用已开启硬件加速的新版浏览器。');
- renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true});
+ renderer=new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true});
  renderer.shadowMap.type=T.PCFShadowMap;
  renderer.toneMapping=T.ACESFilmicToneMapping;
  renderer.debug.onShaderError=(gl,p,v,f)=>{console.error('[shader]',gl.getProgramInfoLog(p),gl.getShaderInfoLog(v),gl.getShaderInfoLog(f));};
@@ -1054,7 +1139,7 @@ const Media=(()=>{
    return '<div class="slot '+(i===main?'on':'')+'"><h3>'+label(i)+'</h3><small title="'+textSafe(current.title)+'">'+(file?file.error?'格式不支持 · ':'本地 · ':current.external?(current.v.roomSurface?'网页 · ':'片单 · '):'试映 · ')+textSafe(current.title)+'</small><div class="line"><button data-pick="'+i+'" class="outline">'+ico('plus')+(file?'更换':'选片')+'</button><button data-see="'+i+'">'+ico('play')+'观看</button>'+(file?'<button title="恢复原片" data-reset="'+i+'" class="reset">'+ico('reset')+'</button>':'')+'</div></div>';
   }).join('');
   showPanel({id:'movies',title:'公馆放映位',cap:'私人放映　/　'+num+' 屏',wide:true,
-   html:'<div class="droparea"><button id="pickAll">'+ico('film')+'批量选片</button><span>可直接拖入视频，按顺序放入各屏。文件仅在本机播放，离开场景后释放。</span></div><div class="shelf">'+rows+'</div><p class="tip">点击「观看」可专注播放。返回场景后，仅最后选择的影片出声。 支持浏览器可解码的 MP4、WebM 等。</p>',
+   html:'<div class="droparea"><button id="pickAll">'+ico('film')+'批量选片</button><span>可直接拖入视频，按顺序放入各屏。文件仅在本机播放，离开场景后释放。</span></div><div class="shelf">'+rows+'</div><p class="tip">调查中请先靠近对应的电视或画框，再点「观看」。最后选择的影片会出声。 支持浏览器可解码的 MP4、WebM 等。</p>',
    buttons:[['完成',null,'primary']]});
   $('pickAll').onclick=()=>choose(0);panel().querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>choose(+b.dataset.pick));
   panel().querySelectorAll('[data-see]').forEach(b=>b.onclick=()=>watch(+b.dataset.see));
@@ -1180,11 +1265,13 @@ class Space{
   const m=this.box(p,this.basic(0),w,h,d,x,y,z);m.visible=false;m.userData.pickOnly=true;this.pick([m],obj);return m
  }
  ray(x=0,y=0,far=75){
+  this.outOfReach=false;
   this.cam.updateMatrixWorld();this.beam.setFromCamera(new T.Vector2(x,y),this.cam);this.beam.far=far;
   for(const hit of this.beam.intersectObjects(this.objs,false)){
    const node=hit.object,h=node.userData.hit;
    if(h.disabled?.()||hit.distance>h.rad||h.canSee&&!h.canSee(hit))continue;
    if(!node.userData.pickOnly&&!node.visible)continue;
+   if(!this.inRange(h,hit)){this.outOfReach=true;continue}
    return {h,point:hit.point,distance:hit.distance}
   }
   return null
@@ -7816,7 +7903,7 @@ class AshFixtures extends AshWriting{
   const a=this.group(f,0,0,.037);a.scale.setScalar(w);
   if(hall){
    const mesh=this.clear(Media.screen(this,a,id,1,0,0,0));this.hallSlots[id]=a;
-   const hit=mesh.children[1].userData.hit;hit.zone=-1;hit.id=id;hit.rad=12;
+   const hit=mesh.children[1].userData.hit;hit.zone=-1;hit.id=id;hit.rad=2.74;
    this.videos[id]={mesh,hit,id};this.glow(a,0x80aaca,.0,0,.05,1.96,1.33,.065)
   }
   return a
@@ -8290,15 +8377,15 @@ class AshWing extends AshLanding{
    this.box(f,m.brass,1.66,.021,.195,0,2.548,.131);
    this.box(f,m.wood,1.701,.066,.287,0,2.591,.074);
    if(role!=='beyond')this.box(f,m.brass,1.274,.022,.22,0,.014,.096);
-   if(role==='exit'){this.box(f,m.label,1.213,.023,.079,0,.036,.048);this.glow(f,0xffcf71,0,.07,.166,2.1,.5,.52)}
+   if(role==='exit')this.glow(f,0xffcf71,0,.07,.166,2.1,.5,.156)
   }
   for(const y of [.29,1.08,2.19])this.cyl(leaf,m.brass,.016,.016,.153,.013,y,.062,9);
   if(role!=='beyond')paDoor(this,root,leaf,role,id);
+  if(role==='exit')ashSeam(this,root,'exit',leaf);
   const D={role,id,root,leaf,grip,inside,open:0};
   D.hit=this.register(role+id,root,[0,1.22,0],[1.27,2.4,.232],{type:'door',contact:[.405,1.05,.219],door:D,rad:4.7,duration:1.51});
   D.hit.anchor=()=>root.localToWorld(V(.405,1.05,this.roomId>=0?-.229:.229));
   if(role==='beyond'){
-   this.face(leaf,m.label,1.197,.026,.616,.038,.066).userData.unlit=1.92;
    D.slit=ashThresholdLight(this,root);
    this.light.bake(root,this.light.zone(root,5))
   }else this.light.bake(root,this.zone);
@@ -14346,8 +14433,7 @@ class AshThreshold extends AshLedger{
   this.look()
  }
 }
-// This is the only surface outside the door. Its radiance falls to zero
-// before the boundary. The same draught drives the slit and the bounced light.
+// One draught drives the narrow perimeter seam and its faint floor spill.
 function ashThresholdLight(g,parent){
  const m=g.mat('threshold-light',()=>new T.ShaderMaterial({
   uniforms:{clock:g.light.u.beats,part:{value:1}},transparent:true,blending:T.AdditiveBlending,depthWrite:false,
@@ -14363,7 +14449,39 @@ function ashThresholdLight(g,parent){
    }`
  }));
  const leak=g.face(parent,m,2.73,1.71,0,.012,.988);leak.rotation.x=-PI/2;leak.userData.pass=true;
+ ashSeam(g,parent,'passage',null,m.uniforms);
  return leak
+}
+function ashSeam(g,parent,id,leaf,uniforms={clock:g.light.u.beats,part:{value:1}}){
+ // A narrow, irregular joint recessed between the leaf and the jamb.
+ // Keep its coverage at the far end of both tunnels, with no luminous
+ // rectangle across the panel. It closes with the existing floor spill.
+ const frame=g.mat('threshold-gaps-'+id,()=>new T.ShaderMaterial({
+  uniforms,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+  vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 st;uniform float clock,part;
+   void main(){
+    vec2 xy=(st-.5)*vec2(1.44,2.57);
+    vec2 d=abs(xy)-vec2(.606,1.176);
+    float w=max(d.x,d.y);
+    bool upright=d.x>d.y;
+    float t=upright?xy.y+sign(xy.x)*2.0:xy.x+sign(xy.y)*4.6;
+    float draught=.84+.063*sin(clock*4.94)+.039*sin(clock*8.32+.43)+.06*cos(clock*2.19);
+    float p=.81+.12*sin(11.*t+1.5)+.064*cos(32.*t)+.036*sin(t*91.);
+    float gap=(upright?.0085:(xy.y<0.?.011:.008))*p;
+    float pixel=max(.0001,fwidth(w)*.58);
+    // A sub-pixel joint may otherwise fall between every sample at 20 m.
+    float distant=smoothstep(.003,.018,pixel);
+    gap=max(gap,pixel*.91);
+    float line=1.-smoothstep(max(0.,gap-pixel),gap+pixel*1.31,abs(w));
+    float proximity=exp(-abs(w)*46.);
+    float shine=(line*(.144+distant*.129)+proximity*.019)*draught*p*part;
+    gl_FragColor=vec4(shine*vec3(1.,.61,.29),1.);
+   }`
+ }));
+ const outline=g.face(parent,frame,1.44,2.57,0,1.203,id==='flight'?.071:.057);
+ outline.userData.pass=true;
+ if(leaf)outline.onBeforeRender=()=>{uniforms.part.value=1-smooth(Math.abs(leaf.rotation.y)/.818)};
 }
 // A separable, energy-normalised blur of the live HDR frame. It never
 // interpolates to white or changes the renderer exposure.
@@ -14402,6 +14520,61 @@ class AshRefocus{
 
 // -------- return/action --------
 class AshAction extends AshThreshold{
+ // Only cast against the solid scene when an action is committed. The
+ // per-frame reticle uses zone and architectural tests. A foreground prop
+ // must not let a click or the film menu carry the eye through its surface.
+ openSight(point,pad=.022,owner=null){
+  const direction=point.clone().sub(this.pos),far=direction.length()-pad;
+  if(far<=this.cam.near)return true;
+  const ray=new T.Raycaster(this.pos,direction.normalize(),this.cam.near,far);
+  const found=[],bounds=new T.Sphere();
+  const blocked=o=>{
+   if(o===owner||o===this.cam||o===this.torchRig||!o.visible||o.userData.pickOnly)return false;
+   if(o.isMesh&&o.layers.test(this.cam.layers)){
+    const m=o.material;
+    if(m.visible&&m.depthWrite&&!m.transparent){
+     const sphere=o.isInstancedMesh||o.isSkinnedMesh?null:o.geometry.boundingSphere;
+     if(sphere)bounds.copy(sphere).applyMatrix4(o.matrixWorld);
+     if(!sphere||bounds.center.distanceTo(this.pos)<=far+bounds.radius&&ray.ray.intersectsSphere(bounds)){
+      o.raycast(ray,found);
+      if(found.length)return true
+     }
+    }
+   }
+   for(const child of o.children)if(blocked(child))return true;
+   return false
+  };
+  return !blocked(this.scene)
+ }
+ // Check the player's position, not a zoomed camera or a detached pick
+ // mesh. When a room is active it can overlap a folded corridor in world
+ // space, so validate the zone and the side of the door before distance.
+ inRange(h,hit){
+  if(!h||h.disabled?.()||this.walk?.type||this.blackout||this.dawn||this.riteStart)return false;
+  const film=h.type==='screen',v=film&&this.videos[h.id];
+  const obj=film?v?.mesh:h.node?.parent;
+  if(!obj||!onStage(obj))return false;
+  if(h.intro)return this.intro?.phase==='porch'&&this.pos.distanceTo(h.anchor())<=h.rad;
+  if(film){
+   if(v.hit!==h||h.zone!==this.roomId||!this.playsHere(h.id)||this.shelter.active)return false;
+   if(obj.worldToLocal(this.pos.clone()).z<.086)return false
+  }else if(!this.eligible(h))return false;
+  const p=film?obj.getWorldPosition(V()):h.anchor();
+  const dist=this.pos.distanceTo(p),flat=Math.hypot(this.pos.x-p.x,this.pos.z-p.z);
+  const radius=film?2.55:h.door?1.88:h.cover||h.visit||h.type==='ksLast'?2.35:1.89;
+  if(flat>radius||dist>Math.min(h.rad||Infinity,Math.hypot(radius,1.43)))return false;
+  if(h.door){
+   const side=ashLocal(h.door.bay,this.pos);
+   if(Math.abs(side.x)>1.27||side.z*(this.roomId>=0?-1:1)<.105)return false
+  }
+  if(this.inTunnel||this.flight?.active)return true;
+  if(this.roomId>=0){
+   const bay=this.rooms[this.roomId].door.bay;
+   const inside=q=>{const m=ashLocal(bay,q);return m.z<-.045&&m.z> -5.65&&Math.abs(m.x)<2.75};
+   return inside(this.pos)&&inside(p)&&(!hit||inside(hit.point))
+  }
+  return this.plan.clear(this.pos,p)&&(!hit||this.plan.clear(this.pos,hit.point))
+ }
  updateTargets(){
   if(this.totalLetters===13&&!this.summoned)this.altarpiece=true;
   if(!this.galleryCut){
@@ -14490,7 +14663,9 @@ class AshAction extends AshThreshold{
   const h=this.things.get(task.id);
   if(!h)return;
   if(!this.eligible(h)&&h.type!=='bird'&&h.type!=='key')return;
-  this.seek(h)
+  // A hint may turn towards something nearby. It must not carry the player
+  // to another room, around a corner or across an inaccessible threshold.
+  if(this.inRange(h))this.targetCam(h.anchor(),6,.085)
  }
  standPosition(h){
   if(h.keeper)return this.hunt.target(h);
@@ -14509,9 +14684,16 @@ class AshAction extends AshThreshold{
   return this.plan.at(Math.sign(q.x)*clamp(Math.abs(q.x)-z,.235,1.062),1.59,clamp(q.z,-10.825,9.819),i)
  }
  seek(h,pointer=null){
+  if(!this.inRange(h))return;
   const end=this.standPosition(h);
-  const points=this.roomId>=0||this.inTunnel?[end]:this.plan.route(this.pos,end);
-  this.walk={points,at:0,h,pointer,settle:0};this.target=null
+  this.limit(end);
+  // At most a short alignment to a key or handle, never a blind auto-route.
+  if(this.pos.distanceTo(end)>1.18||
+    (this.roomId<0&&!this.inTunnel&&!this.plan.clear(this.pos,end,.09))){
+   if(pointer!=null)this.beginHand(h,pointer);
+   return
+  }
+  this.walk={points:[end],at:0,h,pointer,settle:0};this.target=null
  }
  targetCam(p,rate,dt){
   const [yaw,pitch]=ashFront(this.pos,p),k=1-Math.exp(-rate*dt);
@@ -14538,8 +14720,8 @@ class AshAction extends AshThreshold{
    if(w.at<w.points.length-1){w.at++;return}
    w.settle+=dt;if(w.h&&w.settle<.457)return;
    this.walk=null;
-   if(w.cover)return this.shelter.enter(w.cover);
-   if(w.pointer!=null&&w.h&&this.eligible(w.h))this.beginHand(w.h,w.pointer)
+   if(w.cover){if(this.inRange(w.h))this.shelter.enter(w.cover);return}
+   if(w.pointer!=null&&w.h&&this.inRange(w.h))this.beginHand(w.h,w.pointer)
   }
  }
  press(x,y,pointer,input){
@@ -14554,15 +14736,20 @@ class AshAction extends AshThreshold{
   if(this.intro?.phase==='admit'||this.walk?.type||this.reach?.returning||this.reach)return true;
   this.walk=null;
   const result=this.ray(x,y);
-  if(!result)return this.watchman.floor(x,y);
+  if(!result){
+   if(this.outOfReach){cue('再走近一些。',1.35);return true}
+   return this.watchman.floor(x,y)
+  }
   const h=result.h;
+  if(h.type!=='screen'&&!this.openSight(result.point,.118,h.door?.root||h.cover?.root||h.nodeRoot)){
+   cue('这里被挡住了，换个位置试试。',1.69);return true
+  }
   if(h.cover){this.shelter.reach(h.cover);return true}
   if(h.visit)return this.watchman.press(h,pointer);
   if(h.type==='screen'){this.gazeAt(h.id);return true}
   if(h.type==='admit'){this.intro.knock();return true}
   if(!this.eligible(h))return true;
-  const a=h.anchor();
-  if(!this.intro&&(this.cam.position.distanceTo(a)>1.56||(h.type==='key'||h.type==='cell'||h.type==='spindle')&&this.pos.distanceTo(this.standPosition(h))>.157||h.type==='door'&&this.pos.distanceTo(this.standPosition(h))>.509)){
+  if(!this.intro&&((h.type==='key'||h.type==='cell'||h.type==='spindle')&&this.pos.distanceTo(this.standPosition(h))>.157||h.type==='door'&&this.pos.distanceTo(this.standPosition(h))>.509)){
    this.seek(h,pointer);return true
   }
   this.beginHand(h,pointer);return true
@@ -14580,6 +14767,7 @@ class AshAction extends AshThreshold{
   }
  }
  beginHand(h,pointer){
+  if(h.type!=='panic'&&!this.inRange(h))return;
   this.walk=null;
   const observe=!this.needsHand(h);
   if(observe)this.hands.idle();
@@ -14604,7 +14792,7 @@ class AshAction extends AshThreshold{
   }
   this.cam.position.copy(this.pos);this.hands.idle();
   if(a.h.door){a.h.door.grip.rotation.z=0;a.h.door.inside.rotation.z=0}
-  this.reach=null;if(a.success&&!this.dawn)this.perform(a.h)
+  this.reach=null;if(a.success&&!this.dawn&&this.inRange(a.h))this.perform(a.h)
  }
  tracks(dt){
   const a=this.reach;if(!a)return;
@@ -14846,14 +15034,18 @@ class AshAction extends AshThreshold{
   if(this.watchman?.locked)return;
   if(this.intro||this.walk?.type||this.struggle||this.riteStart||this.isLast||this.inTunnel||this.dawn||this.realityTime!=null)return;
   if(this.gaze){this.endGaze();return}
-  this.walk=null;this.release(null,true);
-  if(this.roomId>=0)id=this.rooms[this.roomId].videoId;
-  const target=this.videos[id];if(!target)return;
+  if(this.reach||this.blackout)return;
+  const target=this.videos[id];
+  if(!target||!this.inRange(target.hit)){
+   cue('请走到这块放映屏前，再注视影片。',2.08);return
+  }
   const p=target.mesh.getWorldPosition(V()),z=target.mesh.getWorldQuaternion(new T.Quaternion),width=target.mesh.getWorldScale(V()).x;
   const before=this.cam.position.clone();
-  const across=this.roomId<0&&!this.plan.clear(before,p);
+  if(this.roomId<0&&!this.plan.clear(before,p))return;
+  if(!this.openSight(p)){cue('这里看不清屏幕，请换个位置。',1.9);return}
+  this.walk=null;
   cue('靠近了放映画面。');
-  this.gaze={id,u:0,back:false,p,z,width,before,across,ori:this.cam.quaternion.clone(),from:this.cam.fov};
+  this.gaze={id,u:0,back:false,p,z,width,before,ori:this.cam.quaternion.clone(),from:this.cam.fov};
   ;Media.setMain(id);this.status();document.body.classList.add('ashLooking')
  }
  endGaze(){if(this.gaze){if(!this.gaze.back)cue('我移开了目光。',1.6);this.gaze.back=true}}
@@ -14864,16 +15056,15 @@ class AshAction extends AshThreshold{
   const targetFov=Math.max(39,Math.min(62,53/Math.min(view.aspect,1.58)));
   const distance=Math.max(a.width*9/16/.784,a.width/view.aspect/.867)/2/Math.tan(targetFov*deg/2);
   const b=V(0,0,distance).applyQuaternion(a.z).add(a.p);
-  const f=a.across?(u>.5?1:0):k;
-  view.position.copy(a.before).lerp(b,f);view.quaternion.copy(a.ori).slerp(a.z,f);
-  if(a.across)renderer.domElement.style.opacity=String(smooth(Math.abs(u-.5)*3.1));
+  if(this.roomId<0&&!this.plan.clear(a.before,b,.055))b.copy(a.before);
+  view.position.copy(a.before).lerp(b,k);view.quaternion.copy(a.ori).slerp(a.z,k);
   view.fov=mix(a.from,targetFov,k);view.updateProjectionMatrix();
   if(a.back&&!u){
    this.gaze=null;document.body.classList.remove('ashLooking');aimScene(innerWidth,innerHeight);this.status();retake()
   }
  }
  playsHere(i){
-  if(this.intro||this.inTunnel||this.isLast||this.realityTime)return false;
+  if(this.intro||this.inTunnel||this.isLast||this.realityTime!=null||this.flight?.active)return false;
   if(this.roomId>=0)return this.rooms[this.roomId].videoId===i;
   return true
  }
@@ -20574,7 +20765,7 @@ class NightWatch{
   const e=this.event,g=this.g;
   if(!e||e.finished||!e.probe||!this.corridor)return false;
   const p=g.beam.ray.intersectPlane(new T.Plane(up,-.067),V());
-  if(!p||!g.plan.clear(g.pos,p))return false;
+  if(!p||Math.hypot(p.x-g.pos.x,p.z-g.pos.z)>2.35||!g.plan.clear(g.pos,p))return false;
   const q=g.plan.local(p,0);
   return !!e.probe(q.x,10.48-q.z)
  }
@@ -21088,12 +21279,13 @@ class KsShelter{
  }
  reach(a){
   const g=this.g;
-  if(!this.available(a))return;
+  if(!this.available(a)||!g.inRange(a.hit))return;
   const target=a.root.localToWorld(V(...a.approach));
   if(g.roomId>=0)g.limit(target);
   const k=target.clone().sub(g.pos);k.y=0;
   if(k.length()<.98)return this.enter(a);
-  const trail=g.flight?.active||g.roomId>=0?[target]:g.plan.route(g.pos,target,.39);
+  if(!g.flight?.active&&g.roomId<0&&!g.plan.clear(g.pos,target,.1))return;
+  const trail=[target];
   g.walk={h:a.hit,at:0,points:trail,settle:.49,pointer:null,cover:a};
   cue('靠近'+a.kind+'。',1.65)
  }
@@ -21639,9 +21831,8 @@ function ksNave(g,game){
  const leaf=onDoor(end);
  g.ink(end,0,2.48,.16,.697,.146,'OUT');
  g.box(end,m.opal,1.313,2.439,.053,0,1.221,-.923).userData.unlit=1.18;
- const slit=g.box(end,m.opal,1.223,.022,.061,0,.036,.113);
- slit.userData.unlit=1.991;
- g.glow(end,0xffb469,0,.073,.211,2.063,.562,.349);
+ ashSeam(g,end,'flight',leaf);
+ g.glow(end,0xffb469,0,.073,.211,2.063,.562,.149);
  const h=g.register('ks-end',end,[0,1.236,.122],[1.39,2.409,.359],{type:'ksLast',rad:6,contact:[.404,1.082,.19]});
  h.canSee=()=>true;
  paGallery(g,end,1736);g.light.bake(end,zone);
@@ -21748,7 +21939,7 @@ class KsFlight{
   if(hit===this.nave.h){g.walk={points:[V(0,1.59,-KS_END+.829)]};return true}
   const direction=g.beam.ray.direction;
   const n=this.nave.cells[Math.floor(this.distance/KS_BAY)];
-  if(n&&Math.abs(n.z-g.pos.z)<2.828&&direction.x*n.s>.542){
+  if(n&&g.inRange(n.a.hit)&&direction.x*n.s>.542){
    g.shelter.reach(n.a);return true
   }
   const p=g.pos.clone().addScaledVector(direction,11.71);p.y=1.59;
@@ -22332,7 +22523,7 @@ function liveGuide(t){
  const isTouch=matchMedia('(pointer:coarse)').matches;
  let line=(live.target?'按住左键或 E 注视调查，取物或开门时会自动伸手。':'点击地面走近物件，拖动画面环顾。');
 
- if(kind==='hall'&&tipsUsed===2)line=isTouch?'右上角的工具菜单里可以选择「指路」。':'按 H 走近目标，按住左键或 E 调查。';
+ if(kind==='hall'&&tipsUsed===2)line=isTouch?'右上角的工具菜单里可以选择「指路」。':'按 H 查看线索。走近后，按住左键或 E 调查。';
 
  if(live?.passage?.stage==='dark')line='向门走近，或点一下门。';
  if(kind==='hall'&&live.watchman?.hint())line=live.watchman.hint();
@@ -22418,11 +22609,11 @@ function settings(){
  }
 }
 function controls(){
- const pairs=[['调查案卷、查看沿途线索与回应','Q'],['回应回廊中的异动','轻点左键','E'],['行走与加快脚步','W A S D','Shift'],['环顾','移动鼠标','方向键'],['注视调查、取物或开门','按住左键','长按 E'],['提前取消调查或取物','松开'],['幽灵抓腕，连续点七次','左键','E'],['墙纸缠腕，绷紧时松开，松弛时按住','左键','E'],['注视影片、解除注视','单击屏幕','T'],['照明与灯光线索','F'],['信件和下一步提示','J','H'],['释放鼠标 / 继续环顾','Esc 或 L','点击画面重新跟随']];
+ const pairs=[['调查案卷、查看沿途线索与回应','Q'],['回应回廊中的异动','轻点左键','E'],['行走与加快脚步','W A S D','Shift'],['环顾','移动鼠标','方向键'],['注视调查、取物或开门','按住左键','长按 E'],['提前取消调查或取物','松开'],['幽灵抓腕，连续点七次','左键','E'],['墙纸缠腕，绷紧时松开，松弛时按住','左键','E'],['靠近后注视影片、解除注视','单击屏幕','T'],['照明与灯光线索','F'],['信件和下一步提示','J','H'],['释放鼠标 / 继续环顾','Esc 或 L','点击画面重新跟随']];
  if(kind==='hall'&&live?.watchman?.hint())pairs.unshift([live.watchman.hint(),'本圈']);
  pairs.push([kind==='hall'?'选片与近看':'切换影片与专注观影','M','T'],['环境音静音 / 全屏','B','G'],['暂停、返回','P','Esc']);
  showPanel({id:'help',cap:'操作手册　/　'+films[kind].name,title:'在走廊里调查',
- html:'<p>'+('每次只有三扇有编号的房门。钥匙柄的花纹和门上的图案相同，抽屉里藏着第一把。依次解开三间房，穿过尽头亮着的门，下一圈才会出现余下三间。中途换圈会保留进度。道具会在合适的地方自行用上。物品展示或读信时，按 E 或点击收好。按住左键或 E，靠近注视线索。取物、使用工具或拉动把手时才会伸手。提前松开即可取消。点击地面可以走近，触屏可用左侧摇杆。首圈不扣次数。此后有 20 圈。集齐十三封主线信可以提前赴约，缺信走到最后会进入另一段长廊。没有时间限制。故事涉及丧亲和自杀，可随时暂停或退出。')+'</p>'+pairs.map(([label,...keys])=>'<div class="helpRow"><span>'+label+'</span><div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join(' ')+'</div></div>').join('')+'<p class="tip">' +('读信与解谜时，时间和危险会暂停。注视影片时，危险仍会靠近。')+'右上角可随时调整强度、亮度和音量。</p>',buttons:[['体验设置',settings],['知道了',null,'primary']]})
+ html:'<p>'+('每次只有三扇有编号的房门。钥匙柄的花纹和门上的图案相同，抽屉里藏着第一把。依次解开三间房，穿过尽头亮着的门，下一圈才会出现余下三间。中途换圈会保留进度。道具会在合适的地方自行用上。物品展示或读信时，按 E 或点击收好。先走近物件，再按住左键或 E 调查。观看影片时请站在电视或画框正面。取物、使用工具或拉动把手时才会伸手。提前松开即可取消。点击地面可以走近，触屏可用左侧摇杆。首圈不扣次数。此后有 20 圈。集齐十三封主线信可以提前赴约，缺信走到最后会进入另一段长廊。没有时间限制。故事涉及丧亲和自杀，可随时暂停或退出。')+'</p>'+pairs.map(([label,...keys])=>'<div class="helpRow"><span>'+label+'</span><div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join(' ')+'</div></div>').join('')+'<p class="tip">' +('读信与解谜时，时间和危险会暂停。注视影片时，危险仍会靠近。')+'右上角可随时调整强度、亮度和音量。</p>',buttons:[['体验设置',settings],['知道了',null,'primary']]})
 }
 function askAgain(){
  showPanel({id:'reset',title:'回到第一次来访？',cap:'回信公馆',html:'<p>开始新的一轮调查会替换当前信件进度。已发现的结局会保留。</p>',buttons:[['保留进度'],['重新开始',()=>{storage.set(ASH_SLOT,null);selectScene('hall');start(true)},'primary']]})
@@ -22628,6 +22819,7 @@ $('nextRoomGroup').hidden=!room.hasNext;
   globalThis.cancelAnimationFrame(frameId);
   for(const id of timers)globalThis.clearTimeout(id);
   timers.clear();ashControls.end();stopLock();hideGuests();projection=null;lastPanel=null;
+  windowMask?.material.dispose();windowMask=null;
   try{if(live)live.close()}finally{
    live=null;
    fx.clear();fx.ctx?.close().catch(()=>{});

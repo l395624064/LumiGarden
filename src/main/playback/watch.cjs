@@ -42,6 +42,7 @@ function watchPrefs(root){
       startCount:bounded(v?.startCount,1,limit,5),showGuide:v?.showGuide!==false,
       quickOpen:v?.quickOpen===undefined||v.quickOpen===true,
       ...(v?.skipQuickWarning===true&&{skipQuickWarning:true}),
+      ...(v?.roomEmptySeen===true&&{roomEmptySeen:true}),
       genre:String(v?.genre||'').trim().slice(0,40),
       sources:Array.isArray(v?.sources)?[...new Set(v.sources.filter(s=>typeof s==='string'))]:[]};
   }

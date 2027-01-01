@@ -1,9 +1,16 @@
+#roomEmptyDialog{width:min(420px,92vw);height:fit-content;padding:22px}
+#roomEmptyDialog [data-icon]{color:var(--accent)}
+#roomEmptyDialog h2{font-size:18px}
+#roomEmptyDialog p{line-height:1.75;margin:14px 0 20px;overflow-wrap:anywhere;color:var(--sub)}
+#roomEmptyDialog .footer{justify-content:flex-end;flex-wrap:wrap;margin:0}
 #companion{position:relative;isolation:isolate}
 html[data-current-view=companion] #theater{display:none}
 #roomStage,#roomHud{position:absolute;inset:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;pointer-events:none}
 #roomStage{container-type:size;overflow:hidden;background:#090e11;isolation:isolate}
 #roomHud{z-index:1}
 #roomStage[data-engine=reel]{contain:strict}
+#roomStage[data-engine=reel] .room-surface[data-ash-window]:not(.editing){width:var(--ash-window-w);height:var(--ash-window-h);transform:var(--ash-window-m)!important}
+#roomStage[data-engine=reel] .room-surface[data-ash-window]:not(.editing)>:is(.show-web-viewport,.show-web-status,webview){position:absolute;inset:0 auto auto 0;width:960px;height:540px;transform-origin:0 0;transform:var(--ash-film-m)}
 #roomStage[data-engine=reel] .room-surface.editing{left:50%;width:min(94cqw,155cqh);z-index:32!important}
 #roomStage[data-engine=reel] .room-surface.editing footer{z-index:4}
 #roomStage[data-engine=reel]>.room-program{display:contents;pointer-events:auto}

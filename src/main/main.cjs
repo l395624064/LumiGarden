@@ -665,7 +665,7 @@ function wire(){
   });
   handle('watchSettings',value=>{
     const changes={};
-    for(const key of ['quality','focusQuality','sourceAttempts','pageBatch','wallLimit','wallMinSeconds','wallMaxSeconds','wallRandom','startCount','showGuide','roomGuide','roomFullscreen','roomVolume','quickOpen','randomStart','jumpEnabled','jumpMinutes','jumpPercent'])
+    for(const key of ['quality','focusQuality','sourceAttempts','pageBatch','wallLimit','wallMinSeconds','wallMaxSeconds','wallRandom','startCount','showGuide','roomGuide','roomEmptySeen','roomFullscreen','roomVolume','quickOpen','randomStart','jumpEnabled','jumpMinutes','jumpPercent'])
       if(value[key]!==undefined)changes[key]=value[key];
     const config=watch.set(changes);
     floats.inform();return config;

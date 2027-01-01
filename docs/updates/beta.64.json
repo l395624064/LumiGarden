@@ -1,28 +1,28 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.010",
+    "version": "2.0.0-beta.64.011",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "新增《回信公馆》v1.2「遗物」的放映支持。补丁安装后，已有公馆仍可继续使用。",
-      "重启后到「扩展中心 → 免费商城」刷新目录，在原公馆卡片点「更新至 v1.2.0」，核对时选择「覆盖」并确认导入。无需先卸载。",
-      "新版调查进度独立保存。保留旧版进度、个人设置、影片库和其他扩展。"
+      "沉浸式观影可以直接进入。只有一部影片也能放映。第一次没有影片时会先提示，成功进入后本机不再重复提醒。",
+      "修复《回信公馆》v1.2 中网页视频透过墙面、门框和转角显示的问题。走近物件再调查，在电视或画框正面近距离注视，避免隔墙操作和镜头跳转。",
+      "公馆暗廊尽头的门改为四周透出微弱闪光。已安装 v1.2 的用户无需重装场景。本次保留现有设置、影片库、扩展和调查进度。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 10,
-    "display": "beta.64.010",
+    "patch": 11,
+    "display": "beta.64.011",
     "core": {
-      "size": 1245336,
-      "sha256": "b4e7b1c953cf2bee2267c8bacd36b8f975bb8cbfda2309424ff94024fa5ac4cb",
-      "tree": "6eab69383148cc1eb2bc8b332faa7f876d8adc58359c10ca1eaeb2fae25826ee"
+      "size": 1246476,
+      "sha256": "359e0e858a918b32073938c418b76952ef12fe5ea492af0c061df65891fe42d5",
+      "tree": "aeb7ceda0acc01ebbe515c48a899a74f7cdc49085a6165a890a8d90e1063179d"
     },
     "art": {
-      "size": 2694139,
-      "sha256": "7520e9684e25abdbce8a80d99c58b3d9d6a0e0ceb263175bd1ee55330d6656ee",
-      "tree": "658d64ecae04abf7dd7201e2e91f7a9572f5ec58d4ae97f028d22e4aa79e96f8"
+      "size": 2698056,
+      "sha256": "f3789f3163bcfb62d7280a185a57d2f1248cc1e15323a511305976f924aa727f",
+      "tree": "35c7b94d0ba8d715225fc4726b384c7c1646ac738a4c0380042a64a120f31d62"
     }
   },
-  "signature": "CQyIdLXM5qICj9b80UTLwwLWsdxcZr1adxsb588RqbnrKz8+z7cfg/RGG3Kw4QR+XhoY+yoeBtNdTmVW2zpPCg=="
+  "signature": "heizV5PlpkdBpxJ7SOXUIfjuYzpO1tY+9PtpXwBMcpZ4rdyj11QCHacEuwVMOKjwFKk4de/BVbpj/nKm8FOWBA=="
 }

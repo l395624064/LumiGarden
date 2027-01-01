@@ -4,6 +4,7 @@ const room=(()=>{
   const mode=$('roomMode'),timer=$('roomTimer'),minutes=$('roomMinutes');
   const countdown=$('roomCountdown'),next=$('roomNext');
   const webButton=$('roomWeb'),remote=$('roomRemote'),badge=$('roomBadge');
+  const emptyDialog=$('roomEmptyDialog');
   const faults=roomFaults(hud,$('roomHint'));
   let editing=null,reading=false,ambience=null,controls=null,focused=-1;
   const remoteTitle=node('strong','','观影遥控器');
@@ -45,16 +46,16 @@ const room=(()=>{
     const n=rows.length;
     const slots=capacity(),overflow=Math.max(0,n-slots);
     const program=programFor();
-    $('roomStart').disabled=!n&&(!program||reading);
+    $('roomStart').disabled=reading;
     const waiting=mode.value==='loop'&&!timer.checked?' 部待手动换组':' 部候播';
-    const note=overflow?overflow+waiting:current().model==='tower'&&document.documentElement.dataset.scenes!=='flat'?'三维电视塔 · 17 台电视共享 '+current().screens+' 路片源':n<current().screens?(program?'其余放映位使用试映短片':'优先安排正向主屏，空屏保留'):'所有屏幕均有影片';
+    const note=overflow?overflow+waiting:current().model==='tower'&&document.documentElement.dataset.scenes!=='flat'?'三维电视塔 · 17 台电视共享 '+Math.min(n,slots)+' 路片源':n<current().screens?(program?'其余放映位使用试映短片':'优先安排正向主屏，空屏保留'):'所有屏幕均有影片';
     const p=pages.get(source);
     const empty=reading?'正在读取片单…':source==='theater'?'光影剧场还没有可播放的小窗。可先在搜索结果或网络存储中打开影片。':
       !p?'从搜索结果或个人影片库中选择影片。':
       p.collecting?'正在采集，找到片源后会自动加入片单。':!p.visible.length&&p.total?'当前筛选没有结果，请返回页签调整筛选。':
       p.visible.length?'当前结果中没有视频直链、磁力链接或站点播放器。':'这份片单尚无影片，请切换片单或重新搜索。';
     const help=rows.some(row=>row.web)?(program?' · 选择网页放映位即可操作原页':' · 网页如需手动播放，请点「操作网页」'):'';
-    $('roomHint').textContent=!n?(program&&!reading?'可直接体验，也可以进入后选择本地影片。含惊吓和闪光，建议先调低音量。':empty):
+    $('roomHint').textContent=!n?(program&&!reading?'可直接体验，也可以进入后选择本地影片。含惊吓和闪光，建议先调低音量。':reading?empty:empty+' 也可直接进入场景。'):
       '片单 '+n+' 部 · 同时播放 '+Math.min(n,slots)+' 部 · '+note+help;
     $('roomSearch').hidden=!!n||reading;
   }
@@ -434,7 +435,7 @@ const room=(()=>{
   }
   function privacyChanged(){
     if(page.hidden||previewing)return;
-    if(playing&&(players.size||scene?.interactive))return;
+    if(playing&&(players.size||scene?.interactive||!plan?.itemIds.length))return;
     stop();showPicker(source);
   }
   // Pointer movement can reveal hints, but only the remote opens the panel.
@@ -551,7 +552,7 @@ const room=(()=>{
     tick();
   }
   async function advance(){
-    if(!playing||advancing||!plan)return;
+    if(!playing||advancing||!plan?.itemIds.length)return;
     const session=plan;
     advancing=next.disabled=true;
     freezeClock();
@@ -572,7 +573,7 @@ const room=(()=>{
     ambience?.pause(paused||!!entrance);
     if(scene?.interactive){scene.sync();return}
     const rows=active();
-    if(sound>=rows.length)listen(0);
+    if(rows.length&&sound>=rows.length)listen(0);
     for(const f of players.values()){
       if(!f.seq)continue;
       const hold=paused||!!f.paused||!!entrance||!!programFor()||!rows.includes(f);
@@ -600,7 +601,7 @@ const room=(()=>{
     button.hidden=fixed||seated;
     button.replaceChildren(icon(free?'globe':'lock'),(free?'停止':'开启')+(orbit?'绕塔':'走动'));
     $('roomReset').textContent=seated?'视角复位':'回到原位';
-    $('walkHint').textContent=(fixed?'固定机位':free?steps:guide)+' · 点击屏幕专注观看';
+    $('walkHint').textContent=(fixed?'固定机位':free?steps:guide)+(players.size?' · 点击屏幕专注观看':'');
     button.setAttribute('aria-pressed',String(free));
     button.title=free?'停止移动，仍可原地环顾':steps;
     remoteHelp.textContent=fixed?'切换场景 · 声音':seated?'视角复位 · 声音':orbit?'绕塔 · 场景 · 声音':'走动 · 场景 · 声音';
@@ -625,7 +626,7 @@ const room=(()=>{
     const program=programFor();
     if(program)return launchProgram(op,program);
     const videos=active().map(p=>p.video);
-    if(!videos.length&&!previewing)throw Error('片单中没有可播放的影片');
+    if(!videos.length&&plan?.itemIds.length)throw Error('片单中没有可播放的影片');
     // Let the preview compositor submit a frame before loading a heavy model.
     if(entrance&&!entrance.skipped)await new Promise(resolve=>setTimeout(resolve,60));
     if(op!==epoch)return;
@@ -776,31 +777,48 @@ const room=(()=>{
     $('roomBadge').textContent='正在布置场景…';
     try{
       beginEntrance();
-      if(!plan.itemIds.length&&programFor()){
-        await mount(op);
-        return;
+      // An empty visit has no queue. Don't start a player or turn a failed
+      // media session into a successful empty visit.
+      if(plan.itemIds.length){
+        const count=await api.companion({action:'start',...plan});
+        for(let i=0;op===epoch&&i<100&&players.size<count;i++)await new Promise(resolve=>setTimeout(resolve,15));
+        if(op!==epoch)return;
+        if(!count||players.size<count)throw Error('影片播放位未就绪，请重新进入场景。');
       }
-      const count=await api.companion({action:'start',...plan});
-      for(let i=0;op===epoch&&i<100&&players.size<count;i++)await new Promise(resolve=>setTimeout(resolve,15));
-      if(op!==epoch)return;
-      if(!count||players.size<count)throw Error('影片播放位未就绪，请重新进入场景。');
       await mount(op);
       if(op!==epoch)return;
       $('roomTheme').disabled=$('roomPause').disabled=$('roomSound').disabled=webButton.disabled=interact.disabled=next.disabled=false;
+      $('roomSound').hidden=!players.size;
       next.hidden=plan.itemIds.length<=players.size;
       runClock(true);
+      if(!plan.itemIds.length&&!watchConfig.roomEmptySeen){
+        watchConfig.roomEmptySeen=true;
+        api.watchSettings({roomEmptySeen:true}).catch(e=>toast(errorText(e)));
+      }
     }catch(e){if(op===epoch)back(e);}
   }
-  async function start(){
-    const id=source,itemIds=rows.map(row=>row.id);
-    if(page.hidden||!itemIds.length&&(!programFor()||reading)||playing)return;
-    if(timer.checked&&!minutes.reportValidity())return;
+  function pauseLabel(){
+    $('roomPause').textContent=(paused?'继续':'暂停')+(plan.itemIds.length?'播放':'场景');
+  }
+  async function start(explore=false){
+    if(page.hidden||picker.hidden||reading||playing||emptyDialog.open||!current())return;
+    // Keep an explicit empty choice even if a running search finishes
+    // behind the modal. A later visit uses the refreshed list normally.
+    const id=source,itemIds=explore?[]:rows.map(row=>row.id);
+    if(!itemIds.length&&!explore&&!watchConfig.roomEmptySeen){
+      $('roomEmptyText').textContent='可以先进入「'+current().name+'」体验场景。'+(programFor()?
+        '空位会播放试映短片，你也可以在场景内选择本地影片。':'放映位会保持空置，想看影片时可以返回选片。');
+      emptyDialog.showModal();
+      return;
+    }
+    const timed=itemIds.length>0&&timer.checked;
+    if(timed&&!minutes.reportValidity())return;
     clearTimeout(refreshTimer);refreshTimer=0;
-    plan={id,itemIds,mode:mode.value,minutes:timer.checked?minutes.valueAsNumber:0};
+    plan={id,itemIds,mode:mode.value,minutes:timed?minutes.valueAsNumber:0};
     playing=true;paused=false;
     setPanel(false);
     hud.hidden=stage.hidden=false;picker.hidden=true;
-    $('roomPause').textContent='暂停播放';
+    pauseLabel();
     await loadPlayers();
   }
   function resetPlayer(f){
@@ -820,18 +838,20 @@ const room=(()=>{
     controls?.update?.();
   }
   function stop(){
+    if(emptyDialog.open)emptyDialog.close();
     faults.clear();
     ++epoch;clearTimeout(refreshTimer);refreshTimer=0;
     if(!playing)return;
     playing=false;clearTimeout(idle);hud.hidden=stage.hidden=true;
     setPanel(false);
+    const hadQueue=!!plan?.itemIds.length;
     freezeClock();plan=null;countdown.hidden=true;
     entrance?.destroy();entrance=null;
     setFullscreen(false);
     unmount();
     $('roomBadge').textContent='';
     players.forEach(remove);
-    if(!previewing)api.companion({action:'stop'}).catch(toast);
+    if(hadQueue)api.companion({action:'stop'}).catch(toast);
     previewing=false;delete page.dataset.preview;
     if(pendingThemes)setScenes(...pendingThemes);
   }
@@ -847,7 +867,7 @@ const room=(()=>{
     $('roomStart').focus({preventScroll:true});
   }
   function receive({event,id,data}){
-    if(!playing||previewing)return;
+    if(!playing||previewing||!plan?.itemIds.length)return;
     if(event==='create'){
       const v=document.createElement('video');
       v.playsInline=true;v.muted=true;v.crossOrigin='anonymous';
@@ -894,7 +914,13 @@ const room=(()=>{
   };
   $('roomSearch').onclick=()=>select('home');
   $('roomExit').onclick=()=>back();
-  $('roomStart').onclick=start;
+  $('roomStart').onclick=()=>start();
+  $('roomReselect').onclick=()=>emptyDialog.close();
+  $('roomExplore').onclick=()=>{
+    if(!emptyDialog.open)return;
+    emptyDialog.close();
+    start(true);
+  };
   $('roomWalk').onclick=()=>walk(!free);
   $('roomReset').onclick=()=>{scene?.reset();walk(false);};
   async function switchScene(){
@@ -917,13 +943,13 @@ const room=(()=>{
     await switchScene();
   };
   function togglePause(){
-    paused=!paused;$('roomPause').textContent=paused?'继续播放':'暂停播放';
+    paused=!paused;pauseLabel();
     syncPlayback();
     runClock();
     controls?.update?.();
   }
   $('roomPause').onclick=togglePause;
-  $('roomSound').onclick=()=>listen((sound+1)%active().length);
+  $('roomSound').onclick=()=>{if(players.size)listen((sound+1)%active().length);};
   panel.onfocusin=reveal;
   page.onpointermove=()=>{if(!panel.hidden||free||!hover.hidden)reveal();};
   // Settings and player dialogs now open above this page. Keep their keyboard
@@ -948,7 +974,7 @@ const room=(()=>{
     else if(playing)back();
   },true);
   function locked(){
-    if(page.hidden)return;
+    if(page.hidden||playing&&plan&&!plan.itemIds.length)return;
     if(source==='favorites'||source==='theater'&&rows.some(row=>row.personal)){stop();showPicker();}
     else if(!playing){displaySources();refreshTheaterCount();}
   }
