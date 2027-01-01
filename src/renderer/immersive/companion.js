@@ -715,7 +715,11 @@ const room=(()=>{
     return config?.model==='studio'&&reel&&document.documentElement.dataset.scenes!=='flat'?reel:null;
   }
   async function launchProgram(op,program){
-    const [module,projection]=await Promise.all([import('./programs/night-reel.js'),import('./scenes/scene.js')]);
+    // Select by the installed, verified media revision. A client update
+    // alone must not replace an installed scene or change a reopened save.
+    const renderer=program.kind==='hall'&&program.revision===2
+      ?import('./programs/letter-hall.js'):import('./programs/night-reel.js');
+    const [module,projection]=await Promise.all([renderer,import('./scenes/scene.js')]);
     if(op!==epoch||!playing)return;
     const config=current();
     let chosen=null;

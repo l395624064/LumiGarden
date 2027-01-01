@@ -121,6 +121,7 @@
   "src/renderer/immersive/ambience.js",
   "src/renderer/immersive/companion.css",
   "src/renderer/immersive/companion.js",
+  "src/renderer/immersive/programs/letter-hall.js",
   "src/renderer/immersive/programs/night-reel.js",
   "src/renderer/immersive/room-controls.css",
   "src/renderer/immersive/room-controls.js",

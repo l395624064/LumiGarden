@@ -1,28 +1,28 @@
 {
   "signed": {
     "format": "lumigarden-update-v1",
-    "version": "2.0.0-beta.64.009",
+    "version": "2.0.0-beta.64.010",
     "repo": "l395624064/LumiGarden",
     "platform": "win32-x64",
     "host": "8188ef06b1ff1cc4f7ce6abab7041609b8a003671a2549a0006e31a615cca047",
     "notes": [
-      "为《回信公馆》和《成天列车》v1.0 增加互动放映支持。安装场景和三维组件后，可直接体验，也可以带片单进入。",
-      "支持老式电视、相框和座椅屏幕上的片单接映、本地选片、原网页操作和手动换组。",
-      "商城按累计补丁判断兼容性。保留已有影片库、网站、皮肤和扩展，新场景需另行获取。"
+      "新增《回信公馆》v1.2「遗物」的放映支持。补丁安装后，已有公馆仍可继续使用。",
+      "重启后到「扩展中心 → 免费商城」刷新目录，在原公馆卡片点「更新至 v1.2.0」，核对时选择「覆盖」并确认导入。无需先卸载。",
+      "新版调查进度独立保存。保留旧版进度、个人设置、影片库和其他扩展。"
     ],
     "framework": "2.0.0-beta.64",
-    "patch": 9,
-    "display": "beta.64.009",
+    "patch": 10,
+    "display": "beta.64.010",
     "core": {
-      "size": 1244133,
-      "sha256": "3238cc1e2226ef8a718bcff6a221419bb80ffcd760d92d5e6a45eb1a5bbf9b9b",
-      "tree": "fab09ed02e779d982fe66a46fa314d44c67f23c5bf1139d9409db9dd676eb93f"
+      "size": 1245336,
+      "sha256": "b4e7b1c953cf2bee2267c8bacd36b8f975bb8cbfda2309424ff94024fa5ac4cb",
+      "tree": "6eab69383148cc1eb2bc8b332faa7f876d8adc58359c10ca1eaeb2fae25826ee"
     },
     "art": {
-      "size": 2229873,
-      "sha256": "61a421f37bf559a04cc62c609671409015af619c075941819c1d26cb27376a55",
-      "tree": "1a40362c9234a20d45e7b3de47a6b7468db029be15664c1b5954d2ef1c1e66ed"
+      "size": 2694139,
+      "sha256": "7520e9684e25abdbce8a80d99c58b3d9d6a0e0ceb263175bd1ee55330d6656ee",
+      "tree": "658d64ecae04abf7dd7201e2e91f7a9572f5ec58d4ae97f028d22e4aa79e96f8"
     }
   },
-  "signature": "DxDv91ONInKFgSqFGEvdDw+tIKuClUHskiM2AgxtdmBByO5eL8vAyyx5SPWXOsfmiF65nR20cXQPMV7yiuGXCg=="
+  "signature": "CQyIdLXM5qICj9b80UTLwwLWsdxcZr1adxsb588RqbnrKz8+z7cfg/RGG3Kw4QR+XhoY+yoeBtNdTmVW2zpPCg=="
 }
